@@ -44,6 +44,7 @@ import {
   Flame,
   Sparkles,
   Download,
+  ShoppingCart,
 } from 'lucide-react'
 import WorkoutPlanModal from '@/components/fitness-tracker/WorkoutPlanModal'
 import BiometricsSection, {
@@ -215,6 +216,11 @@ export default function FitnessTrackerModule() {
   const [savingDietPrefs, setSavingDietPrefs] = useState(false)
   const [selectedDietLongDescription, setSelectedDietLongDescription] = useState<string>('')
   const [zipcode, setZipcode] = useState<string>('')
+  const [selectedShoppingPlanId, setSelectedShoppingPlanId] = useState<string>('')
+  const [generatedShoppingList, setGeneratedShoppingList] = useState<Record<string, unknown> | null>(
+    null
+  )
+  const [generatingShoppingList, setGeneratingShoppingList] = useState(false)
   const [heightInches, setHeightInches] = useState<string>('')
   const [weightLbs, setWeightLbs] = useState<string>('')
   const [editingStat, setEditingStat] = useState<FitnessStat | null>(null)
@@ -415,6 +421,21 @@ export default function FitnessTrackerModule() {
   useEffect(() => {
     loadFitnessData()
   }, [])
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('fitness_tracker_zipcode')
+      if (saved) setZipcode(saved)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!selectedShoppingPlanId && nutritionPlans.length > 0) {
+      setSelectedShoppingPlanId(nutritionPlans[0].id)
+    }
+  }, [nutritionPlans, selectedShoppingPlanId])
 
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get('tab')
@@ -1196,6 +1217,58 @@ export default function FitnessTrackerModule() {
       setTimeout(() => setErrorMessage(''), 5000)
     } finally {
       setGeneratingWorkoutPlan(false)
+    }
+  }
+
+  const generateShoppingList = async () => {
+    const normalizedZip = zipcode.replace(/\D/g, '').slice(0, 5)
+    if (!/^\d{5}$/.test(normalizedZip)) {
+      setErrorMessage('Enter a valid 5-digit zipcode to generate a shopping list.')
+      setTimeout(() => setErrorMessage(''), 5000)
+      return
+    }
+
+    setGeneratingShoppingList(true)
+    setErrorMessage('')
+    setSuccessMessage('')
+
+    try {
+      const response = await fetch('/api/fitness/generate-shopping-list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          zipcode: normalizedZip,
+          nutrition_plan_id: selectedShoppingPlanId || undefined,
+        }),
+      })
+
+      const result = await response.json()
+      if (!response.ok) {
+        throw new Error(
+          `${result.error || 'Failed to generate shopping list'}${result.details ? `: ${result.details}` : ''}`
+        )
+      }
+
+      setGeneratedShoppingList(result.shopping_list)
+      try {
+        localStorage.setItem('fitness_tracker_zipcode', normalizedZip)
+      } catch {
+        /* ignore */
+      }
+
+      if (result.nutrition_plan) {
+        setNutritionPlans((prev) =>
+          prev.map((p) => (p.id === result.nutrition_plan.id ? { ...p, ...result.nutrition_plan } : p))
+        )
+      }
+
+      setSuccessMessage('Shopping list generated!')
+      setTimeout(() => setSuccessMessage(''), 5000)
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : 'Failed to generate shopping list')
+      setTimeout(() => setErrorMessage(''), 8000)
+    } finally {
+      setGeneratingShoppingList(false)
     }
   }
 
@@ -2461,22 +2534,6 @@ export default function FitnessTrackerModule() {
                   </button>
                 </div>
 
-                {/* Zipcode Input */}
-                <div className="mt-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Zipcode (for shopping list optimization)
-                  </label>
-                  <input
-                    type="text"
-                    value={zipcode}
-                    onChange={(e) => setZipcode(e.target.value)}
-                    placeholder="Enter your zipcode (e.g., 90210)"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Used to find the best grocery stores and prices in your area
-                  </p>
-                </div>
               </div>
 
               {/* Nutrition Plans Display */}
@@ -2771,6 +2828,168 @@ export default function FitnessTrackerModule() {
                         />
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Shopping List & Zipcode */}
+              <div className="bg-white rounded-lg border border-gray-200 p-6">
+                <h3 className="text-lg font-semibold flex items-center mb-4">
+                  <ShoppingCart className="h-5 w-5 mr-2 text-green-600" />
+                  Shopping List
+                </h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  Build a best-value weekly shopping list for one store near you, aligned with your
+                  saved diet preferences
+                  {nutritionPlans.length > 0 ? ' and selected nutrition plan' : ''}.
+                </p>
+
+                {nutritionPlans.length > 1 && (
+                  <div className="mb-4">
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Nutrition plan to shop for
+                    </label>
+                    <select
+                      value={selectedShoppingPlanId}
+                      onChange={(e) => setSelectedShoppingPlanId(e.target.value)}
+                      className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                    >
+                      {nutritionPlans.map((plan) => (
+                        <option key={plan.id} value={plan.id}>
+                          {plan.plan_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Zipcode
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={zipcode}
+                    onChange={(e) => setZipcode(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                    placeholder="Enter your zipcode (e.g., 90210)"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-green-500 focus:border-transparent"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    We pick the single best-value store in this area for your list
+                  </p>
+                </div>
+
+                <div className="flex justify-end mb-6">
+                  <button
+                    onClick={generateShoppingList}
+                    disabled={generatingShoppingList}
+                    className="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {generatingShoppingList ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    ) : (
+                      <ShoppingCart className="h-4 w-4 mr-2" />
+                    )}
+                    Generate Shopping List
+                  </button>
+                </div>
+
+                {generatedShoppingList && (
+                  <div className="border-t pt-6 space-y-4">
+                    {(generatedShoppingList as { recommended_store?: { store?: string; reason?: string; zipcode?: string } })
+                      .recommended_store?.store && (
+                      <div className="rounded-lg border border-green-200 bg-green-50 p-4">
+                        <p className="text-sm font-semibold text-green-900">Recommended store</p>
+                        <p className="text-lg font-bold text-gray-900 mt-1">
+                          {
+                            (
+                              generatedShoppingList as {
+                                recommended_store: { store: string; zipcode?: string }
+                              }
+                            ).recommended_store.store
+                          }
+                          {(generatedShoppingList as { recommended_store?: { zipcode?: string } })
+                            .recommended_store?.zipcode && (
+                            <span className="text-sm font-normal text-gray-600 ml-2">
+                              (zip{' '}
+                              {
+                                (
+                                  generatedShoppingList as {
+                                    recommended_store: { zipcode: string }
+                                  }
+                                ).recommended_store.zipcode
+                              }
+                              )
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-sm text-green-800 mt-1">
+                          {
+                            (
+                              generatedShoppingList as {
+                                recommended_store: { reason: string }
+                              }
+                            ).recommended_store.reason
+                          }
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {Object.entries(generatedShoppingList).map(([category, items]) => {
+                        if (
+                          category === 'total_estimated_cost' ||
+                          category === 'store_recommendations' ||
+                          category === 'recommended_store'
+                        )
+                          return null
+                        return (
+                          <div key={category} className="bg-green-50 rounded-lg p-3">
+                            <h6 className="font-medium text-green-900 capitalize mb-2">{category}</h6>
+                            <div className="space-y-1">
+                              {Array.isArray(items) &&
+                                items.map(
+                                  (
+                                    item: {
+                                      item?: string
+                                      quantity?: string
+                                      estimated_cost?: string
+                                    },
+                                    index: number
+                                  ) => (
+                                    <div
+                                      key={index}
+                                      className="text-sm text-gray-700 flex justify-between gap-2"
+                                    >
+                                      <span>
+                                        {item.item} ({item.quantity})
+                                      </span>
+                                      <span className="font-medium text-green-600 shrink-0">
+                                        {item.estimated_cost}
+                                      </span>
+                                    </div>
+                                  )
+                                )}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    {(generatedShoppingList as { total_estimated_cost?: string }).total_estimated_cost && (
+                      <div className="p-3 bg-blue-50 rounded-lg">
+                        <div className="flex justify-between items-center">
+                          <span className="font-medium text-blue-900">Total estimated cost:</span>
+                          <span className="text-lg font-bold text-blue-600">
+                            {
+                              (generatedShoppingList as { total_estimated_cost: string })
+                                .total_estimated_cost
+                            }
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
