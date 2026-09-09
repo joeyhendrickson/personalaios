@@ -112,20 +112,22 @@ export function VoiceSessionControl({
       </div>
       <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="sm"
         onClick={(e) => {
           e.stopPropagation()
           onEnd()
         }}
         aria-label={t('chat.voiceSession.stop')}
-        className={`h-8 w-8 shrink-0 p-0 ${
+        title={t('chat.voiceSession.stop')}
+        className={`h-8 shrink-0 gap-1 px-2 text-xs font-medium ${
           phase === 'speaking'
-            ? 'text-amber-950 hover:bg-amber-100'
-            : 'text-red-900 hover:bg-red-100'
+            ? 'border-amber-300 bg-white text-amber-950 hover:bg-amber-100'
+            : 'border-red-300 bg-white text-red-900 hover:bg-red-100'
         }`}
       >
-        <X className="h-4 w-4" />
+        <X className="h-3.5 w-3.5" />
+        <span className="hidden sm:inline">{t('chat.voiceSession.stop')}</span>
       </Button>
     </div>
   )

@@ -28,9 +28,14 @@ export function WakeWordToggle({ enabled, supported, onChange, compact }: WakeWo
       />
       <span className={compact ? 'whitespace-nowrap' : ''}>{t('chat.wakeWord.label')}</span>
       {!compact && (
-        <span className="text-xs text-gray-500 hidden sm:inline">
+        <span
+          className={`text-xs hidden sm:inline ${enabled ? 'text-amber-600' : 'text-gray-500'}`}
+        >
           {t('chat.wakeWord.hintShort')}
         </span>
+      )}
+      {enabled && compact && (
+        <span className="text-[10px] text-amber-600/90 whitespace-nowrap">mic on</span>
       )}
     </label>
   )

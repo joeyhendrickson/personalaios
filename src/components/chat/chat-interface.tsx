@@ -1430,6 +1430,13 @@ export function ChatInterface({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isExpanded, voiceSessionActive])
 
+  useEffect(() => {
+    if (!wakeWordEnabled && voiceSessionActive) {
+      endVoiceSession()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wakeWordEnabled, voiceSessionActive])
+
   const voiceSessionPhase: VoiceSessionPhase = voiceSessionActive
     ? isSpeaking
       ? 'speaking'
