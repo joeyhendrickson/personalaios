@@ -1406,7 +1406,7 @@ export default function FitnessTrackerModule() {
               <Link href="/modules">
                 <button className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 hover:text-accent-foreground h-9 rounded-md px-3 hover:bg-gray-100">
                   <ArrowLeft className="h-4 w-4 mr-2" />
-                  Back to Modules
+                  Back to Stacks
                 </button>
               </Link>
               <div>

@@ -209,7 +209,7 @@ function FearCatcherContent() {
                 className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors hover:bg-gray-100 h-9 rounded-md px-3 text-gray-700"
               >
                 <ArrowLeft className="h-4 w-4 mr-1" />
-                {isNewUser ? 'Skip to Dashboard' : 'Back to Modules'}
+                {isNewUser ? 'Skip to Dashboard' : 'Back to Stacks'}
               </button>
               <div>
                 <h1 className="text-3xl font-bold text-black flex items-center">
