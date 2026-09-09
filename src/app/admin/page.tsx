@@ -27,6 +27,7 @@ import {
   Phone,
 } from 'lucide-react'
 import { AccessCodesManager } from '@/components/admin/access-codes-manager'
+import { GoogleHealthAccessPanel } from '@/components/admin/google-health-access-panel'
 import { AiUsageAdminPanel } from '@/components/admin/ai-usage-admin-panel'
 import { AdvisorRagAdminPanel } from '@/components/admin/advisor-rag-admin-panel'
 import { AppShell } from '@/components/layout/app-shell'
@@ -732,6 +733,10 @@ export default function AdminDashboard() {
           {/* Access Codes Manager */}
           <div className="mb-8">
             <AccessCodesManager />
+          </div>
+
+          <div className="mb-8">
+            <GoogleHealthAccessPanel />
           </div>
 
           <AiUsageAdminPanel />

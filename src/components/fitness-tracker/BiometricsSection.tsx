@@ -119,9 +119,15 @@ export default function BiometricsSection(props: {
       setConnectMessage('Google Health connected. Pulling your latest stats…')
       void syncHealth()
     } else if (healthParam === 'error') {
-      setConnectError(
-        `Couldn't connect Google Health (${params.get('reason') || 'unknown error'}).`
-      )
+      const reason = params.get('reason') || 'unknown error'
+      if (reason === 'access_denied') {
+        setConnectError(
+          'Google blocked this sign-in (Error 403). LifeStacks is still in Google OAuth Testing mode, so only approved Google accounts can connect. Submit your Google email below and we will allowlist it, or ask an admin to add you in Google Cloud Console under OAuth consent screen → Test users.'
+        )
+        setShowRequest(true)
+      } else {
+        setConnectError(`Couldn't connect Google Health (${reason}).`)
+      }
     }
 
     params.delete('health')
@@ -289,6 +295,12 @@ export default function BiometricsSection(props: {
                 Connect Google Health
               </button>
 
+              {connectError && (
+                <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2" role="alert">
+                  {connectError}
+                </p>
+              )}
+
               <div className="border-t border-gray-100 pt-3">
                 {!showRequest && !requestDone && (
                   <button
@@ -296,20 +308,22 @@ export default function BiometricsSection(props: {
                     onClick={() => setShowRequest(true)}
                     className="text-xs text-gray-500 underline hover:text-gray-700 touch-manipulation"
                   >
-                    Getting &ldquo;access blocked&rdquo;? Request wearable access
+                    Getting &ldquo;Error 403: access_denied&rdquo;? Request Google Health access
                   </button>
                 )}
 
                 {requestDone ? (
                   <p className="text-sm text-green-700">
-                    Request sent. We&apos;ll enable your account and email you when it&apos;s ready.
+                    Request sent. We&apos;ll add your Google email to the OAuth allowlist and notify
+                    you when you can connect.
                   </p>
                 ) : (
                   showRequest && (
                     <div className="flex flex-col gap-2">
                       <p className="text-xs text-gray-600">
-                        Wearable sync is in limited early access. Enter the Google email you&apos;ll
-                        connect with and we&apos;ll enable it for you.
+                        Enter the <strong>Google account email</strong> you use for Fitbit / Google
+                        Health (the one you pick on Google&apos;s sign-in screen). An admin must add
+                        it to Google Cloud OAuth Test users before Connect will work.
                       </p>
                       <input
                         type="email"

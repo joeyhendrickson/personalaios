@@ -16,7 +16,8 @@ export async function GET(request: NextRequest) {
   const error = searchParams.get('error')
 
   if (error) {
-    return NextResponse.redirect(fitnessUrl('health=error&reason=access_denied'))
+    const reason = error === 'access_denied' ? 'access_denied' : encodeURIComponent(error)
+    return NextResponse.redirect(fitnessUrl(`health=error&reason=${reason}`))
   }
   if (!code || !state) {
     return NextResponse.redirect(fitnessUrl('health=error&reason=invalid_request'))
