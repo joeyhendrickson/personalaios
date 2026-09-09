@@ -2477,21 +2477,6 @@ export default function FitnessTrackerModule() {
                     Used to find the best grocery stores and prices in your area
                   </p>
                 </div>
-
-                <div className="mt-6 flex justify-end">
-                  <button
-                    onClick={generateNutritionPlan}
-                    disabled={isLoading}
-                    className="inline-flex items-center px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    ) : (
-                      <Zap className="h-4 w-4 mr-2" />
-                    )}
-                    Generate Nutrition Plan
-                  </button>
-                </div>
               </div>
 
               {/* Nutrition Plans Display */}
@@ -2501,6 +2486,18 @@ export default function FitnessTrackerModule() {
                     <Utensils className="h-5 w-5 mr-2 text-green-600" />
                     Your Nutrition Plans
                   </h3>
+                  <button
+                    onClick={generateNutritionPlan}
+                    disabled={isLoading}
+                    className="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isLoading ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    ) : (
+                      <Zap className="h-4 w-4 mr-2" />
+                    )}
+                    Generate Nutrition Plan
+                  </button>
                 </div>
 
                 {nutritionPlans.length === 0 ? (
@@ -2509,16 +2506,9 @@ export default function FitnessTrackerModule() {
                     <h4 className="text-lg font-medium text-gray-900 mb-2">
                       No nutrition plans created
                     </h4>
-                    <p className="text-gray-600 mb-4">
+                    <p className="text-gray-600">
                       Generate a personalized nutrition plan based on your goals and body analysis
                     </p>
-                    <button
-                      onClick={generateNutritionPlan}
-                      className="inline-flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-                    >
-                      <Zap className="h-4 w-4 mr-2" />
-                      Generate Your First Plan
-                    </button>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
