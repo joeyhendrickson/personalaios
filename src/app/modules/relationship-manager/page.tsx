@@ -154,6 +154,9 @@ export default function RelationshipManagerPage() {
   const [generatingMessage, setGeneratingMessage] = useState(false)
   const [relationshipPhotos, setRelationshipPhotos] = useState<Photo[]>([])
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [editingRelationshipId, setEditingRelationshipId] = useState<string | null>(null)
+  const [editingName, setEditingName] = useState('')
+  const [savingName, setSavingName] = useState(false)
 
   // Form state for new relationship
   const [newRelationship, setNewRelationship] = useState({
@@ -181,6 +184,57 @@ export default function RelationshipManagerPage() {
       console.error('Error fetching relationships:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const renameRelationship = async (relationshipId: string) => {
+    const trimmed = editingName.trim()
+    if (!trimmed) return
+
+    setSavingName(true)
+    try {
+      const response = await fetch(`/api/relationship-manager/relationships/${relationshipId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      })
+
+      if (response.ok) {
+        setRelationships((prev) =>
+          prev.map((rel) => (rel.id === relationshipId ? { ...rel, name: trimmed } : rel))
+        )
+        setEditingRelationshipId(null)
+        setEditingName('')
+      }
+    } catch (error) {
+      console.error('Error renaming relationship:', error)
+    } finally {
+      setSavingName(false)
+    }
+  }
+
+  const deleteRelationship = async (relationship: Relationship) => {
+    if (
+      !confirm(
+        `Delete ${relationship.name}? This removes them from your Relationship Manager list.`
+      )
+    ) {
+      return
+    }
+
+    try {
+      const response = await fetch(`/api/relationship-manager/relationships/${relationship.id}`, {
+        method: 'DELETE',
+      })
+
+      if (response.ok) {
+        setRelationships((prev) => prev.filter((rel) => rel.id !== relationship.id))
+        if (selectedRelationship?.id === relationship.id) {
+          setSelectedRelationship(null)
+        }
+      }
+    } catch (error) {
+      console.error('Error deleting relationship:', error)
     }
   }
 
@@ -515,14 +569,48 @@ export default function RelationshipManagerPage() {
                   }`}
                   onClick={() => setSelectedRelationship(relationship)}
                 >
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-12 h-12 bg-gold rounded-full flex items-center justify-center text-gold-foreground font-bold text-lg">
-                        {relationship.name.charAt(0).toUpperCase()}
+                  <div className="flex items-start justify-between mb-4 gap-2">
+                    <div className="flex items-center space-x-3 min-w-0 flex-1">
+                      <div className="w-12 h-12 bg-gold rounded-full flex items-center justify-center text-gold-foreground font-bold text-lg shrink-0">
+                        {(editingRelationshipId === relationship.id
+                          ? editingName
+                          : relationship.name
+                        )
+                          .charAt(0)
+                          .toUpperCase()}
                       </div>
-                      <div>
-                        <h3 className="text-lg font-semibold text-gray-900">{relationship.name}</h3>
-                        <div className="flex items-center space-x-2">
+                      <div className="min-w-0 flex-1">
+                        {editingRelationshipId === relationship.id ? (
+                          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="text"
+                              value={editingName}
+                              onChange={(e) => setEditingName(e.target.value)}
+                              className="w-full px-2 py-1 border border-gray-300 rounded-md text-lg font-semibold"
+                              autoFocus
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') void renameRelationship(relationship.id)
+                                if (e.key === 'Escape') {
+                                  setEditingRelationshipId(null)
+                                  setEditingName('')
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              disabled={savingName || !editingName.trim()}
+                              onClick={() => void renameRelationship(relationship.id)}
+                              className="px-2 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        ) : (
+                          <h3 className="text-lg font-semibold text-gray-900 truncate">
+                            {relationship.name}
+                          </h3>
+                        )}
+                        <div className="flex items-center space-x-2 mt-1">
                           <span
                             className={`px-2 py-1 text-xs font-medium rounded-full ${typeInfo.color}`}
                           >
@@ -537,7 +625,32 @@ export default function RelationshipManagerPage() {
                         </div>
                       </div>
                     </div>
-                    {needsContact && <AlertCircle className="h-5 w-5 text-orange-500" />}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {needsContact && <AlertCircle className="h-5 w-5 text-orange-500" />}
+                      <button
+                        type="button"
+                        title="Edit name"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setEditingRelationshipId(relationship.id)
+                          setEditingName(relationship.name)
+                        }}
+                        className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Delete relationship"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void deleteRelationship(relationship)
+                        }}
+                        className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-2 mb-4">
