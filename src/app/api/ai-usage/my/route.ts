@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabaseAdmin'
+import { applyAiCostUserDisplayMarkup } from '@/lib/ai/ai-cost-display'
+import { getUserAiCostBalance } from '@/lib/ai/ai-cost-balance'
 import { buildAiUsageResponse, parseUsageFilters } from '@/lib/ai/usage-fetch'
 
 export async function GET(request: NextRequest) {
@@ -16,20 +19,45 @@ export async function GET(request: NextRequest) {
 
     const sp = request.nextUrl.searchParams
     const filters = parseUsageFilters(sp)
-    // Never trust client-supplied userId for this endpoint
     filters.userId = null
 
     const limit = Math.min(Math.max(parseInt(sp.get('limit') || '50', 10) || 50, 1), 200)
     const offset = Math.max(parseInt(sp.get('offset') || '0', 10) || 0, 0)
 
-    const { logs, count, summary } = await buildAiUsageResponse(supabase, filters, {
-      enforceUserId: user.id,
-      limit,
-      offset,
-      includePerUser: false,
-    })
+    const admin = createAdminClient()
+    const [{ logs, count, summary }, balance] = await Promise.all([
+      buildAiUsageResponse(supabase, filters, {
+        enforceUserId: user.id,
+        limit,
+        offset,
+        includePerUser: false,
+      }),
+      getUserAiCostBalance(admin, user.id),
+    ])
 
-    return NextResponse.json({ logs, summary, count })
+    const userSummary = {
+      ...summary,
+      totalCostUsd: applyAiCostUserDisplayMarkup(summary.totalCostUsd) ?? 0,
+      cacheSavingsEstimateUsd: applyAiCostUserDisplayMarkup(summary.cacheSavingsEstimateUsd),
+      mostExpensiveModuleCostUsd: applyAiCostUserDisplayMarkup(summary.mostExpensiveModuleCostUsd),
+    }
+
+    const userLogs = logs.map((log) => ({
+      ...log,
+      estimated_cost_usd: applyAiCostUserDisplayMarkup(log.estimated_cost_usd),
+    }))
+
+    return NextResponse.json({
+      logs: userLogs,
+      summary: userSummary,
+      count,
+      balance: {
+        estimatedTotalUsd: balance.estimatedTotalUsd,
+        paidTotalUsd: balance.paidTotalUsd,
+        amountDueUsd: balance.amountDueUsd,
+      },
+      payments: balance.payments,
+    })
   } catch (e) {
     console.error('[ai-usage/my]', e)
     return NextResponse.json(
