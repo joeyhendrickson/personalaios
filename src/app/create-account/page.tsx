@@ -645,11 +645,11 @@ Thank you!`
                     <strong>Dream Catcher</strong> (vision and goal discovery),{' '}
                     <strong>I Am Present</strong> (past-event processing),{' '}
                     <strong>Lifestacks Calendar</strong> (Google Calendar scheduling),{' '}
-                    <strong>Dating Management</strong>, <strong>Gratitude Journal</strong>, and{' '}
-                    <strong>Rewards &amp; Self-Care</strong>. You also get finance tools (Market
-                    Advisor, Budget Master, Grocery Optimizer), Fitness Tracker with Google Health
-                    biometrics, Relationship Manager, Focus Enhancer, Life Coach, and Productivity
-                    Analyst.
+                    <strong>Sobriety Tracker</strong>, <strong>Dating Management</strong>,{' '}
+                    <strong>Gratitude Journal</strong>, and <strong>Rewards &amp; Self-Care</strong>
+                    . You also get finance tools (Market Advisor, Budget Master, Grocery Optimizer),
+                    Fitness Tracker with Google Health biometrics, Relationship Manager, Focus
+                    Enhancer, Life Coach, and Productivity Analyst.
                   </p>
                 </div>
                 <div>
@@ -661,6 +661,17 @@ Thank you!`
                     your vision and generates goals, projects, and tasks on your dashboard. You can
                     then install Stacks from the Stacks page as you are ready. The AI Advisor can
                     pull context from your installed Stacks when giving advice.
+                  </p>
+                </div>
+                <div>
+                  <h3 className="font-semibold text-lg mb-2 text-black">
+                    How much does Premium Coaching cost?
+                  </h3>
+                  <p className="text-gray-600">
+                    Premium Coaching is {monthlyPremiumCoachingDisplay}/month. That single plan
+                    includes the full LifeStacks platform, every Stack, 1-on-1 coaching with the
+                    founder, weekly group meetings, and personalized support. There are no add-ons,
+                    tiers, or hidden fees — one price for complete access.
                   </p>
                 </div>
                 <div>
