@@ -78,10 +78,7 @@ export async function POST(request: NextRequest) {
       typeof body.nutrition_plan_id === 'string' ? body.nutrition_plan_id : undefined
 
     if (!/^\d{5}$/.test(zipcode)) {
-      return NextResponse.json(
-        { error: 'A valid 5-digit zipcode is required' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'A valid 5-digit zipcode is required' }, { status: 400 })
     }
 
     const { data: savedPrefs } = await supabase
@@ -228,19 +225,23 @@ DIET TYPE: ${dietLabel}
 DIET MODIFICATIONS: ${dietModifications.length > 0 ? dietModifications.join(', ') : 'None'}
 
 NUTRITION PLAN CONTEXT:
-${plan ? JSON.stringify(
-  {
-    plan_name: plan.plan_name,
-    daily_calories: plan.daily_calories,
-    protein_grams: plan.protein_grams,
-    carbs_grams: plan.carbs_grams,
-    fat_grams: plan.fat_grams,
-    description: plan.description,
-    meal_plan: plan.meal_plan,
-  },
-  null,
-  2
-) : 'No nutrition plan — derive list from diet preferences only (1 week of staples).'}
+${
+  plan
+    ? JSON.stringify(
+        {
+          plan_name: plan.plan_name,
+          daily_calories: plan.daily_calories,
+          protein_grams: plan.protein_grams,
+          carbs_grams: plan.carbs_grams,
+          fat_grams: plan.fat_grams,
+          description: plan.description,
+          meal_plan: plan.meal_plan,
+        },
+        null,
+        2
+      )
+    : 'No nutrition plan — derive list from diet preferences only (1 week of staples).'
+}
 
 ${storeHint}
 
@@ -306,7 +307,14 @@ Return JSON only:
   parsed.recommended_store.zipcode = zipcode
   const storeName = parsed.recommended_store.store
 
-  for (const category of ['proteins', 'vegetables', 'fruits', 'grains', 'dairy', 'pantry'] as const) {
+  for (const category of [
+    'proteins',
+    'vegetables',
+    'fruits',
+    'grains',
+    'dairy',
+    'pantry',
+  ] as const) {
     const items = parsed[category]
     if (Array.isArray(items)) {
       parsed[category] = items.map((item) => ({ ...item, store: item.store || storeName }))

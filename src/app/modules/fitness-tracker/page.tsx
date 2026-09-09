@@ -217,9 +217,10 @@ export default function FitnessTrackerModule() {
   const [selectedDietLongDescription, setSelectedDietLongDescription] = useState<string>('')
   const [zipcode, setZipcode] = useState<string>('')
   const [selectedShoppingPlanId, setSelectedShoppingPlanId] = useState<string>('')
-  const [generatedShoppingList, setGeneratedShoppingList] = useState<Record<string, unknown> | null>(
-    null
-  )
+  const [generatedShoppingList, setGeneratedShoppingList] = useState<Record<
+    string,
+    unknown
+  > | null>(null)
   const [generatingShoppingList, setGeneratingShoppingList] = useState(false)
   const [heightInches, setHeightInches] = useState<string>('')
   const [weightLbs, setWeightLbs] = useState<string>('')
@@ -1258,7 +1259,9 @@ export default function FitnessTrackerModule() {
 
       if (result.nutrition_plan) {
         setNutritionPlans((prev) =>
-          prev.map((p) => (p.id === result.nutrition_plan.id ? { ...p, ...result.nutrition_plan } : p))
+          prev.map((p) =>
+            p.id === result.nutrition_plan.id ? { ...p, ...result.nutrition_plan } : p
+          )
         )
       }
 
@@ -2533,7 +2536,6 @@ export default function FitnessTrackerModule() {
                     Save Diet Preferences
                   </button>
                 </div>
-
               </div>
 
               {/* Nutrition Plans Display */}
@@ -2864,9 +2866,7 @@ export default function FitnessTrackerModule() {
                 )}
 
                 <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Zipcode
-                  </label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Zipcode</label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -2897,8 +2897,11 @@ export default function FitnessTrackerModule() {
 
                 {generatedShoppingList && (
                   <div className="border-t pt-6 space-y-4">
-                    {(generatedShoppingList as { recommended_store?: { store?: string; reason?: string; zipcode?: string } })
-                      .recommended_store?.store && (
+                    {(
+                      generatedShoppingList as {
+                        recommended_store?: { store?: string; reason?: string; zipcode?: string }
+                      }
+                    ).recommended_store?.store && (
                       <div className="rounded-lg border border-green-200 bg-green-50 p-4">
                         <p className="text-sm font-semibold text-green-900">Recommended store</p>
                         <p className="text-lg font-bold text-gray-900 mt-1">
@@ -2946,7 +2949,9 @@ export default function FitnessTrackerModule() {
                           return null
                         return (
                           <div key={category} className="bg-green-50 rounded-lg p-3">
-                            <h6 className="font-medium text-green-900 capitalize mb-2">{category}</h6>
+                            <h6 className="font-medium text-green-900 capitalize mb-2">
+                              {category}
+                            </h6>
                             <div className="space-y-1">
                               {Array.isArray(items) &&
                                 items.map(
@@ -2977,7 +2982,8 @@ export default function FitnessTrackerModule() {
                       })}
                     </div>
 
-                    {(generatedShoppingList as { total_estimated_cost?: string }).total_estimated_cost && (
+                    {(generatedShoppingList as { total_estimated_cost?: string })
+                      .total_estimated_cost && (
                       <div className="p-3 bg-blue-50 rounded-lg">
                         <div className="flex justify-between items-center">
                           <span className="font-medium text-blue-900">Total estimated cost:</span>

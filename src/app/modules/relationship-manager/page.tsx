@@ -581,7 +581,10 @@ export default function RelationshipManagerPage() {
                       </div>
                       <div className="min-w-0 flex-1">
                         {editingRelationshipId === relationship.id ? (
-                          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                          <div
+                            className="flex items-center gap-2"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <input
                               type="text"
                               value={editingName}

@@ -85,8 +85,8 @@ export function GoogleHealthAccessPanel() {
         <Alert>
           <AlertDescription className="text-sm space-y-2">
             <p>
-              <strong>Quick fix:</strong> Google Cloud Console → APIs &amp; Services → OAuth
-              consent screen → <strong>Test users</strong> → Add the Google email below → Save.
+              <strong>Quick fix:</strong> Google Cloud Console → APIs &amp; Services → OAuth consent
+              screen → <strong>Test users</strong> → Add the Google email below → Save.
             </p>
             <p>
               <strong>Production:</strong> Publish the app and complete{' '}
@@ -116,7 +116,12 @@ export function GoogleHealthAccessPanel() {
           <p className="text-sm text-muted-foreground">
             {pending.length} pending request{pending.length === 1 ? '' : 's'}
           </p>
-          <Button variant="outline" size="sm" onClick={() => void fetchRequests()} disabled={loading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void fetchRequests()}
+            disabled={loading}
+          >
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
