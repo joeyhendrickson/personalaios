@@ -210,6 +210,7 @@ export default function FitnessTrackerModule() {
   const [errorMessage, setErrorMessage] = useState<string>('')
   const [selectedDietType, setSelectedDietType] = useState<string>('')
   const [selectedModifications, setSelectedModifications] = useState<string[]>([])
+  const [customModifications, setCustomModifications] = useState<string[]>([''])
   const [dietPrefsLoaded, setDietPrefsLoaded] = useState(false)
   const [savingDietPrefs, setSavingDietPrefs] = useState(false)
   const [selectedDietLongDescription, setSelectedDietLongDescription] = useState<string>('')
@@ -406,6 +407,11 @@ export default function FitnessTrackerModule() {
     'Allow meal replacement shakes',
   ]
 
+  const getAllDietModifications = () => {
+    const custom = customModifications.map((m) => m.trim()).filter((m) => m.length > 0)
+    return [...selectedModifications, ...custom]
+  }
+
   useEffect(() => {
     loadFitnessData()
   }, [])
@@ -505,8 +511,16 @@ export default function FitnessTrackerModule() {
             setSelectedDietType(pref.diet_type)
             setSelectedDietLongDescription(dietLongDescriptions[pref.diet_type] || '')
           }
-          if (Array.isArray(pref.diet_modifications))
-            setSelectedModifications(pref.diet_modifications)
+          if (Array.isArray(pref.diet_modifications)) {
+            const predefined = pref.diet_modifications.filter((m: string) =>
+              dietModifications.includes(m)
+            )
+            const custom = pref.diet_modifications.filter(
+              (m: string) => !dietModifications.includes(m)
+            )
+            setSelectedModifications(predefined)
+            setCustomModifications(custom.length > 0 ? custom : [''])
+          }
           setDietPrefsLoaded(true)
         }
       }
@@ -564,7 +578,7 @@ export default function FitnessTrackerModule() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           diet_type: selectedDietType || null,
-          diet_modifications: selectedModifications,
+          diet_modifications: getAllDietModifications(),
         }),
       })
       if (!res.ok) {
@@ -1199,7 +1213,7 @@ export default function FitnessTrackerModule() {
           stats: fitnessStats,
           body_photos: bodyPhotos,
           diet_type: selectedDietType,
-          diet_modifications: selectedModifications,
+          diet_modifications: getAllDietModifications(),
           zipcode: zipcode,
         }),
       })
@@ -2358,6 +2372,53 @@ export default function FitnessTrackerModule() {
                           <span className="text-sm text-gray-700">{modification}</span>
                         </label>
                       ))}
+                    </div>
+
+                    <div className="mt-4 pt-4 border-t border-gray-200">
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="block text-sm font-medium text-gray-700">
+                          Custom Diet Modifications
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setCustomModifications([...customModifications, ''])}
+                          className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-green-200 bg-green-50 text-green-700 hover:bg-green-100"
+                          aria-label="Add custom diet modification"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="space-y-2">
+                        {customModifications.map((modification, index) => (
+                          <div key={index} className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={modification}
+                              onChange={(e) => {
+                                const next = [...customModifications]
+                                next[index] = e.target.value
+                                setCustomModifications(next)
+                              }}
+                              placeholder="e.g. No shellfish, low sodium"
+                              className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                            />
+                            {customModifications.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCustomModifications(
+                                    customModifications.filter((_, i) => i !== index)
+                                  )
+                                }
+                                className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50"
+                                aria-label="Remove custom diet modification"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
