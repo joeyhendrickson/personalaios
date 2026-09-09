@@ -20,6 +20,18 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { email, note } = schema.parse(body)
 
+    const { error: insertError } = await supabase.from('google_health_access_requests').insert({
+      user_id: user.id,
+      google_email: email.trim().toLowerCase(),
+      account_email: user.email,
+      note: note?.trim() || null,
+      status: 'pending',
+    })
+
+    if (insertError && insertError.code !== '42P01') {
+      console.error('Error saving google health access request:', insertError)
+    }
+
     const result = await sendHealthAccessRequestEmail({
       googleEmail: email,
       accountEmail: user.email || 'unknown@example.com',
