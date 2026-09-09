@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   Loader2,
@@ -13,6 +13,7 @@ import {
   Clock,
   MapPin,
   ExternalLink,
+  Trash2,
 } from 'lucide-react'
 
 type DetailPayload = {
@@ -83,12 +84,15 @@ type DisplayEvent = { index: number; score?: number; reason?: string; event: Sug
 
 export default function RelationshipDetailPage() {
   const params = useParams()
+  const router = useRouter()
   const id = params.relationshipId as string
   const [data, setData] = useState<DetailPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [tab, setTab] = useState<'context' | 'events' | 'alignment' | 'messages'>('context')
 
+  const [name, setName] = useState('')
   const [profession, setProfession] = useState('')
   const [yearsKnown, setYearsKnown] = useState('')
   const [interests, setInterests] = useState('')
@@ -124,6 +128,7 @@ export default function RelationshipDetailPage() {
       const j = (await r.json()) as DetailPayload
       setData(j)
       if (j.relationship) {
+        setName(String(j.relationship.name ?? ''))
         setProfession(String(j.relationship.profession ?? ''))
         setYearsKnown(j.relationship.years_known != null ? String(j.relationship.years_known) : '')
         setInterests(String(j.relationship.interests ?? ''))
@@ -161,6 +166,7 @@ export default function RelationshipDetailPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          name: name.trim() || undefined,
           profession: profession || null,
           years_known: yearsNum != null && Number.isFinite(yearsNum) ? yearsNum : null,
           interests: interests || null,
@@ -173,6 +179,27 @@ export default function RelationshipDetailPage() {
       if (res.ok) await load()
     } finally {
       setSaving(false)
+    }
+  }
+
+  const deleteRelationship = async () => {
+    if (
+      !confirm(
+        `Delete ${name || 'this relationship'}? This removes them from your Relationship Manager list.`
+      )
+    ) {
+      return
+    }
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/relationship-manager/relationships/${id}`, {
+        method: 'DELETE',
+      })
+      if (res.ok) {
+        router.push('/modules/relationship-manager')
+      }
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -269,8 +296,6 @@ export default function RelationshipDetailPage() {
     )
   }
 
-  const name = data.relationship.name
-
   const tabBtn = (k: typeof tab, label: string) => (
     <button
       type="button"
@@ -295,8 +320,18 @@ export default function RelationshipDetailPage() {
         <ArrowLeft className="h-4 w-4" />
         All relationships
       </Link>
-      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-semibold">{name}</h1>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-2">
+          <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Name
+          </label>
+          <input
+            className="w-full max-w-md rounded-md border border-input bg-background px-3 py-2 text-2xl font-semibold"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Relationship name"
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {tabBtn('context', 'Context')}
           {tabBtn('events', 'Local events')}
@@ -309,6 +344,15 @@ export default function RelationshipDetailPage() {
             <Inbox className="h-4 w-4" />
             Add contact data
           </Link>
+          <button
+            type="button"
+            onClick={() => void deleteRelationship()}
+            disabled={deleting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+          >
+            <Trash2 className="h-4 w-4" />
+            {deleting ? 'Deleting…' : 'Delete'}
+          </button>
         </div>
       </div>
       {data.partial && (
