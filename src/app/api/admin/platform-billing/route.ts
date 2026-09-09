@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabaseAdmin'
+import { buildUserPlatformCostBreakdown } from '@/lib/admin/user-platform-cost-breakdown'
 import { generateText } from 'ai'
 import { defaultOpenaiModel } from '@/lib/ai/default-openai-model'
 
@@ -28,6 +30,7 @@ export async function GET(request: NextRequest) {
 
     const url = new URL(request.url)
     const provider = url.searchParams.get('provider')
+    const month = url.searchParams.get('month')
 
     let query = supabase
       .from('platform_billing_entries')
@@ -55,7 +58,24 @@ export async function GET(request: NextRequest) {
         (monthlySummary[month].byProvider[entry.provider] || 0) + amt
     }
 
-    return NextResponse.json({ entries: entries || [], monthlySummary })
+    const usageFilters: { startDate?: string; endDate?: string } = {}
+    if (month && /^\d{4}-\d{2}$/.test(month)) {
+      usageFilters.startDate = `${month}-01`
+      const [year, monthNum] = month.split('-').map(Number)
+      const lastDay = new Date(year, monthNum, 0).getDate()
+      usageFilters.endDate = `${month}-${String(lastDay).padStart(2, '0')}T23:59:59.999`
+    }
+
+    const admin = createAdminClient()
+    const userCostBreakdown = await buildUserPlatformCostBreakdown(admin, usageFilters)
+
+    return NextResponse.json({
+      entries: entries || [],
+      monthlySummary,
+      userCostBreakdown: userCostBreakdown.rows,
+      userCostBreakdownTruncated: userCostBreakdown.truncated,
+      totalAiCostUsd: userCostBreakdown.totalAiCostUsd,
+    })
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Unknown error'
     const status = msg.includes('Unauthorized') ? 401 : msg.includes('Admin') ? 403 : 500

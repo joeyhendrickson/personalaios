@@ -42,6 +42,16 @@ interface MonthlySummary {
   }
 }
 
+interface UserCostRow {
+  userId: string
+  name: string
+  email: string
+  totalCostUsd: number
+  totalCalls: number
+  totalTokens: number
+  failedCalls: number
+}
+
 const PROVIDERS = [
   { id: 'plaid', label: 'Plaid', color: 'bg-blue-100 text-blue-800' },
   { id: 'openai', label: 'OpenAI', color: 'bg-green-100 text-green-800' },
@@ -62,7 +72,11 @@ export default function AdminBillingPage() {
 
   const [entries, setEntries] = useState<BillingEntry[]>([])
   const [monthlySummary, setMonthlySummary] = useState<MonthlySummary>({})
+  const [userCostBreakdown, setUserCostBreakdown] = useState<UserCostRow[]>([])
+  const [userCostBreakdownTruncated, setUserCostBreakdownTruncated] = useState(false)
+  const [totalAiCostUsd, setTotalAiCostUsd] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [costPeriod, setCostPeriod] = useState<'all' | 'month'>('all')
 
   // Upload state
   const [uploading, setUploading] = useState(false)
@@ -79,6 +93,9 @@ export default function AdminBillingPage() {
       setLoading(true)
       const params = new URLSearchParams()
       if (filterProvider) params.set('provider', filterProvider)
+      if (costPeriod === 'month') {
+        params.set('month', new Date().toISOString().substring(0, 7))
+      }
 
       const res = await fetch(`/api/admin/platform-billing?${params}`)
       if (!res.ok) throw new Error('Failed to fetch billing data')
@@ -86,12 +103,15 @@ export default function AdminBillingPage() {
       const data = await res.json()
       setEntries(data.entries || [])
       setMonthlySummary(data.monthlySummary || {})
+      setUserCostBreakdown(data.userCostBreakdown || [])
+      setUserCostBreakdownTruncated(Boolean(data.userCostBreakdownTruncated))
+      setTotalAiCostUsd(typeof data.totalAiCostUsd === 'number' ? data.totalAiCostUsd : 0)
     } catch (err) {
       console.error('Failed to load billing data:', err)
     } finally {
       setLoading(false)
     }
-  }, [filterProvider])
+  }, [filterProvider, costPeriod])
 
   useEffect(() => {
     if (!userLoading && !adminLoading) {
@@ -328,6 +348,116 @@ export default function AdminBillingPage() {
                   {uploadResult.parsed?.notes && <p>{uploadResult.parsed.notes}</p>}
                 </div>
               </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* AI cost by user */}
+        <Card>
+          <CardHeader>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <DollarSign className="h-5 w-5" />
+                AI Cost by User
+              </CardTitle>
+              <div className="flex gap-2">
+                <Button
+                  variant={costPeriod === 'all' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setCostPeriod('all')}
+                >
+                  All time
+                </Button>
+                <Button
+                  variant={costPeriod === 'month' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setCostPeriod('month')}
+                >
+                  This month
+                </Button>
+              </div>
+            </div>
+            <p className="text-sm text-gray-600 mt-1">
+              Estimated OpenAI spend from AI usage logs, grouped by user and email.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {userCostBreakdownTruncated && (
+              <p className="text-sm text-amber-700 mb-4">
+                User totals may be slightly low — the underlying log scan hit its row limit.
+              </p>
+            )}
+            {loading ? (
+              <div className="text-center py-8">
+                <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2" />
+                <p className="text-sm text-gray-500">Loading user cost breakdown...</p>
+              </div>
+            ) : userCostBreakdown.length === 0 ? (
+              <div className="text-center py-12">
+                <DollarSign className="h-12 w-12 mx-auto text-gray-300 mb-3" />
+                <p className="text-gray-500 font-medium">No AI usage recorded yet</p>
+              </div>
+            ) : (
+              <>
+                <div className="mb-4 p-3 rounded-lg bg-violet-50 border border-violet-100">
+                  <p className="text-sm text-violet-900">
+                    Total AI cost ({costPeriod === 'month' ? 'this month' : 'all time'}):{' '}
+                    <span className="font-bold">${totalAiCostUsd.toFixed(2)}</span>
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead>
+                      <tr>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          User
+                        </th>
+                        <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Email
+                        </th>
+                        <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          AI Cost
+                        </th>
+                        <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Calls
+                        </th>
+                        <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Tokens
+                        </th>
+                        <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Failed
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {userCostBreakdown.map((row) => (
+                        <tr key={row.userId} className="hover:bg-gray-50">
+                          <td className="px-4 py-3 text-sm font-medium text-gray-900 whitespace-nowrap">
+                            {row.name}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-gray-600">{row.email}</td>
+                          <td className="px-4 py-3 text-sm text-right font-semibold text-gray-900 whitespace-nowrap">
+                            ${row.totalCostUsd.toFixed(2)}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-right text-gray-700 whitespace-nowrap">
+                            {row.totalCalls.toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-right text-gray-700 whitespace-nowrap">
+                            {row.totalTokens.toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-right whitespace-nowrap">
+                            {row.failedCalls > 0 ? (
+                              <span className="text-red-600 font-medium">{row.failedCalls}</span>
+                            ) : (
+                              <span className="text-gray-400">0</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>
