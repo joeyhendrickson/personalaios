@@ -153,6 +153,21 @@ export async function createNarrativeIntegrationSession(input: {
   return data as NarrativeIntegrationSession
 }
 
+export async function getNarrativeIntegrationSummary(sessionId: string) {
+  const supabase = await createClient()
+  const userId = await requireUserId(supabase)
+
+  const { data, error } = await supabase
+    .from('narrative_integration_summaries')
+    .select('*')
+    .eq('session_id', sessionId)
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (error) throw new Error(error.message)
+  return data
+}
+
 export async function getNarrativeIntegrationSession(sessionId: string) {
   const supabase = await createClient()
   const userId = await requireUserId(supabase)

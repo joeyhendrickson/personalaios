@@ -3,10 +3,24 @@ import {
   combineMeaningStatements,
   getNarrativeIntegrationEvent,
   getNarrativeIntegrationSession,
+  getNarrativeIntegrationSummary,
   listMeaningExtractions,
   updateNarrativeIntegrationSession,
 } from '@/lib/narrative-integration/actions'
 import { createClient } from '@/lib/supabase/server'
+
+export async function GET(_req: NextRequest, ctx: { params: Promise<{ sessionId: string }> }) {
+  try {
+    const { sessionId } = await ctx.params
+    const summary = await getNarrativeIntegrationSummary(sessionId)
+    return NextResponse.json({ summary })
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : 'Failed to load summary' },
+      { status: 500 }
+    )
+  }
+}
 
 export async function POST(_req: NextRequest, ctx: { params: Promise<{ sessionId: string }> }) {
   try {
@@ -50,14 +64,18 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ sessionId
     if (!user) throw new Error('Unauthorized')
 
     // Upsert into summaries (RLS uses user_id)
-    const { error: upsertError } = await supabase.from('narrative_integration_summaries').upsert(
-      {
-        session_id: sessionId,
-        user_id: user.id,
-        ...summary,
-      },
-      { onConflict: 'session_id' }
-    )
+    const { data: upserted, error: upsertError } = await supabase
+      .from('narrative_integration_summaries')
+      .upsert(
+        {
+          session_id: sessionId,
+          user_id: user.id,
+          ...summary,
+        },
+        { onConflict: 'session_id' }
+      )
+      .select('*')
+      .single()
 
     if (upsertError) throw new Error(upsertError.message)
 
@@ -66,7 +84,7 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ sessionId
       completed_at: completion_status === 'completed' ? new Date().toISOString() : null,
     })
 
-    return NextResponse.json({ summary, session: updated })
+    return NextResponse.json({ summary: upserted || summary, session: updated })
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : 'Failed to generate summary' },
