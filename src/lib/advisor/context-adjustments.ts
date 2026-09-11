@@ -13,6 +13,7 @@ const TOPIC_ALIASES: Record<string, string[]> = {
   vision: ['vision', 'purpose', 'dream'],
   gratitude: ['gratitude', 'thankful'],
   sobriety: ['sobriety', 'sober', 'alcohol', 'drinking', 'recovery'],
+  personality: ['about me', 'personality', 'who i am', 'my story', 'biography', 'background'],
 }
 
 const TOPIC_TO_MODULES: Record<string, string[]> = {
@@ -25,9 +26,10 @@ const TOPIC_TO_MODULES: Record<string, string[]> = {
   productivity: ['calendar-ai', 'habit-master'],
   grocery: ['grocery-optimizer', 'budget-optimizer'],
   calendar: ['calendar-ai'],
-  vision: ['dream-catcher', 'narrative-integration'],
+  vision: ['dream-catcher', 'narrative-integration', 'about-me'],
   gratitude: ['gratitude-journal'],
   sobriety: ['sobriety-tracker', 'narrative-integration', 'budget-optimizer', 'fitness-tracker'],
+  personality: ['about-me', 'dream-catcher', 'narrative-integration'],
 }
 
 function normalize(text: string): string {

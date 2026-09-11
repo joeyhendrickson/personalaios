@@ -643,13 +643,14 @@ Thank you!`
                   <p className="text-gray-600">
                     Premium Coaching includes every Stack, including recent additions such as{' '}
                     <strong>Dream Catcher</strong> (vision and goal discovery),{' '}
-                    <strong>I Am Present</strong> (past-event processing),{' '}
-                    <strong>Lifestacks Calendar</strong> (Google Calendar scheduling),{' '}
-                    <strong>Sobriety Tracker</strong>, <strong>Dating Management</strong>,{' '}
-                    <strong>Gratitude Journal</strong>, and <strong>Rewards &amp; Self-Care</strong>
-                    . You also get finance tools (Market Advisor, Budget Master, Grocery Optimizer),
-                    Fitness Tracker with Google Health biometrics, Relationship Manager, Focus
-                    Enhancer, Life Coach, and Productivity Analyst.
+                    <strong>I Am Present</strong> (past-event processing), <strong>About Me</strong>{' '}
+                    (life archive for Advisor context), <strong>Lifestacks Calendar</strong> (Google
+                    Calendar scheduling), <strong>Sobriety Tracker</strong>,{' '}
+                    <strong>Dating Management</strong>, <strong>Gratitude Journal</strong>, and{' '}
+                    <strong>Rewards &amp; Self-Care</strong>. You also get finance tools (Market
+                    Advisor, Budget Master, Grocery Optimizer), Fitness Tracker with Google Health
+                    biometrics, Relationship Manager, Focus Enhancer, Life Coach, and Productivity
+                    Analyst.
                   </p>
                 </div>
                 <div>

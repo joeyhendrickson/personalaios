@@ -11,6 +11,15 @@ describe('LIFE_HACK_CATALOG', () => {
     })
   })
 
+  it('lists About Me so it appears in Available Stacks', () => {
+    const aboutMe = LIFE_HACK_CATALOG.find((module) => module.id === 'about-me')
+    expect(aboutMe).toMatchObject({
+      id: 'about-me',
+      title: 'About Me',
+      category: 'Wellness',
+    })
+  })
+
   it('recommends Sobriety Tracker when it is not installed', () => {
     const prompt = formatLifeHacksForCoachPrompt(new Set())
     expect(prompt).toContain('Sobriety Tracker')

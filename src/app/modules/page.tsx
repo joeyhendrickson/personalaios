@@ -34,6 +34,7 @@ import {
   Briefcase,
   Sparkles,
   Gift,
+  User,
 } from 'lucide-react'
 import RatingStars from '@/components/rating-stars'
 import { localizeModule } from '@/lib/i18n/module-catalog'
@@ -267,6 +268,24 @@ const modules: Module[] = [
       'Reflections',
       'Points Rewards',
       'AI Context Integration',
+    ],
+    complexity: 'beginner',
+  },
+  {
+    id: 'about-me',
+    title: 'About Me',
+    description:
+      'Upload writings, blogs, resumes, website copy, and social exports so the Advisor can understand who you are.',
+    category: 'Wellness',
+    icon: <User className="h-8 w-8" />,
+    status: 'available',
+    features: [
+      'Life archive upload',
+      'Paste personal writing',
+      'Facebook export import',
+      'Resume and bio context',
+      'Advisor personality RAG',
+      'Delete anytime',
     ],
     complexity: 'beginner',
   },
@@ -516,6 +535,20 @@ const MODULE_KEYWORDS: Record<string, string[]> = {
     'wellbeing',
     'thanks',
     'grateful',
+  ],
+  'about-me': [
+    'about me',
+    'who i am',
+    'biography',
+    'resume',
+    'life story',
+    'personality',
+    'background',
+    'facebook',
+    'blog',
+    'archive',
+    'holistic',
+    'know me',
   ],
   'write-in-my-voice': [
     'write',

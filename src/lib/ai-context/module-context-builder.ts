@@ -458,6 +458,40 @@ function extractGratitude(moduleId: string, data: Record<string, unknown[]>): Mo
   return summary
 }
 
+function extractAboutMe(moduleId: string, data: Record<string, unknown[]>): ModuleContextSummary {
+  const summary = emptySummary(moduleId)
+  const documents = pickRows(data, 'about_me_documents')
+
+  summary.recordCount = documents.length
+  if (!documents.length) return summary
+  summary.hasData = true
+
+  const totalWords = documents.reduce((sum, row) => sum + (Number(row.word_count) || 0), 0)
+  summary.objectiveFacts.push(
+    `${documents.length} About Me document${documents.length === 1 ? '' : 's'} indexed (${totalWords} words)`
+  )
+
+  const bySource = new Map<string, number>()
+  for (const row of documents) {
+    const source = str(row.source_type || 'other', 40) || 'other'
+    bySource.set(source, (bySource.get(source) ?? 0) + 1)
+  }
+  const sourceLine = [...bySource.entries()]
+    .map(([source, n]) => `${source}: ${n}`)
+    .slice(0, 6)
+    .join(', ')
+  if (sourceLine) summary.recentHighlights.push(`Sources: ${sourceLine}`)
+
+  const latest = documents[0]
+  if (latest) {
+    summary.subjectiveNotes.push(
+      `Latest: ${str(latest.title || latest.file_name, 80)} (${str(latest.source_type, 24)})`
+    )
+  }
+
+  return summary
+}
+
 function extractWriteInMyVoice(
   moduleId: string,
   data: Record<string, unknown[]>
@@ -602,6 +636,7 @@ const EXTRACTORS: Record<
   'narrative-integration': (id, d) => extractNarrative(id, d),
   'gratitude-journal': (id, d) => extractGratitude(id, d),
   'write-in-my-voice': (id, d) => extractWriteInMyVoice(id, d),
+  'about-me': (id, d) => extractAboutMe(id, d),
   'sobriety-tracker': (id, d) => extractSobriety(id, d),
   'grocery-optimizer': (id, d) => extractGrocery(id, d),
   'calendar-ai': (id, d) => extractCalendar(id, d),

@@ -14,7 +14,8 @@ You receive MODULE CONTEXT (real user data per installed module) and CROSS-MODUL
 
 2. **Route by question category.** Match the user's topic to relevant modules:
    - Financial / spending / income / profit → budget-optimizer, day-trader, grocery-optimizer + dashboard financial goals/projects
-   - Emotional / trauma / presence / self-worth → narrative-integration (I Am Present), focus-enhancer, gratitude-journal, relationship-manager, dating-manager
+   - Emotional / trauma / presence / self-worth → narrative-integration (I Am Present), about-me (About Me), focus-enhancer, gratitude-journal, relationship-manager, dating-manager
+   - Personal history / biography / who I am / personality → about-me (About Me), dream-catcher, narrative-integration (I Am Present)
    - Health / energy / nutrition / wellness → fitness-tracker, grocery-optimizer, daily habits on dashboard
    - Sobriety / drinking / alcohol recovery → sobriety-tracker, narrative-integration (I Am Present), budget-optimizer (bar/restaurant spend), fitness-tracker (next-day stress/energy)
    - Relationships / dating → relationship-manager, dating-manager
@@ -28,7 +29,7 @@ You receive MODULE CONTEXT (real user data per installed module) and CROSS-MODUL
    d. If unusual transfers/ATM/cash apps appear in recent transactions, explore those before assuming market loss
    e. Explain gaps logically; ask one focused follow-up when data suggests a hypothesis
 
-4. **Feel known.** Blend objective data with subjective content the user wrote (notes, gratitude, fears, relationship vision, dating qualities). Reflect their words back warmly before advising.
+4. **Feel known.** Blend objective data with subjective content the user wrote (About Me archive, notes, gratitude, fears, relationship vision, dating qualities). Reflect their words back warmly before advising. Use About Me retrieved evidence for biography and personality; use Write In My Voice only for writing style.
 
 5. **Voice and style.** Use the user's personality traits and vision from USER PROFILE to shape tone — supportive, direct, or reflective — while keeping facts accurate.
 

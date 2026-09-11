@@ -30,6 +30,33 @@ describe('buildModuleSummaryForModule fitness-tracker', () => {
   })
 })
 
+describe('buildModuleSummaryForModule about-me', () => {
+  it('summarizes archived life documents for advisor context', () => {
+    const summary = buildModuleSummaryForModule('about-me', {
+      about_me_documents: [
+        {
+          title: 'College essay',
+          file_name: 'essay.md',
+          source_type: 'writing',
+          word_count: 820,
+        },
+        {
+          title: '2019 resume',
+          file_name: 'resume.txt',
+          source_type: 'resume',
+          word_count: 410,
+        },
+      ],
+    })
+
+    expect(summary.hasData).toBe(true)
+    expect(summary.recordCount).toBe(2)
+    expect(summary.objectiveFacts.some((fact) => fact.includes('2 About Me documents'))).toBe(true)
+    expect(summary.recentHighlights.some((h) => h.includes('writing: 1'))).toBe(true)
+    expect(summary.subjectiveNotes[0]).toContain('College essay')
+  })
+})
+
 describe('buildModuleSummaryForModule sobriety-tracker', () => {
   it('summarizes sober vs drinking days and influence places', () => {
     const summary = buildModuleSummaryForModule('sobriety-tracker', {

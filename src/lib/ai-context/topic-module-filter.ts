@@ -136,6 +136,22 @@ const TOPIC_KEYWORDS: Record<string, string[]> = {
     'book chapter',
     'social media post',
   ],
+  personality: [
+    'about me',
+    'who am i',
+    'who i am',
+    'my story',
+    'my life',
+    'my background',
+    'my history',
+    'my personality',
+    'know me',
+    'understand me',
+    'my resume',
+    'my bio',
+    'biography',
+    'holistically',
+  ],
 }
 
 const BROAD_PHRASES = [
@@ -156,6 +172,7 @@ const TOPIC_TO_MODULES: Record<string, string[]> = {
   trading: ['day-trader', 'budget-optimizer'],
   emotional: [
     'narrative-integration',
+    'about-me',
     'focus-enhancer',
     'gratitude-journal',
     'relationship-manager',
@@ -167,10 +184,11 @@ const TOPIC_TO_MODULES: Record<string, string[]> = {
   gratitude: ['gratitude-journal'],
   sobriety: ['sobriety-tracker', 'narrative-integration', 'budget-optimizer', 'fitness-tracker'],
   calendar: ['calendar-ai'],
-  vision: ['dream-catcher', 'narrative-integration'],
+  vision: ['dream-catcher', 'narrative-integration', 'about-me'],
   productivity: ['calendar-ai', 'habit-master'],
   grocery: ['grocery-optimizer', 'budget-optimizer'],
   writing: ['write-in-my-voice'],
+  personality: ['about-me', 'dream-catcher', 'narrative-integration'],
 }
 
 function normalize(text: string): string {

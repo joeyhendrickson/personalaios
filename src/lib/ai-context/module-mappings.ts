@@ -61,6 +61,7 @@ export const MODULE_TABLE_MAPPINGS: Record<string, string[]> = {
     'write_in_my_voice_profiles',
     'write_in_my_voice_drafts',
   ],
+  'about-me': ['about_me_documents'],
   'sobriety-tracker': [
     'sobriety_daily_logs',
     'sobriety_decision_logs',
@@ -140,6 +141,13 @@ export const MODULE_ADVISORY_CATEGORIES: Record<string, string[]> = {
     'personal branding',
     'communication',
     'life management',
+  ],
+  'about-me': [
+    'personal needs',
+    'emotional stability',
+    'life management',
+    'vision casting',
+    'communication',
   ],
   'sobriety-tracker': [
     'health/wellness',

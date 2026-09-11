@@ -105,6 +105,14 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
     coachHint: 'For gratitude, mood awareness, and emotional wellbeing',
   },
   {
+    id: 'about-me',
+    title: 'About Me',
+    category: 'Wellness',
+    description:
+      'Upload writings, blogs, resumes, website copy, and social exports so the Advisor can understand who you are.',
+    coachHint: 'For personal history, biography, personality context, and life archive',
+  },
+  {
     id: 'write-in-my-voice',
     title: 'Write In My Voice',
     category: 'Productivity',
@@ -140,6 +148,8 @@ const LEGACY_MODULE_ALIASES: Record<string, string | null> = {
   'system optimizer': null,
   'security monitor': null,
   'life coach': 'ai-coach',
+  'things about my life': 'about-me',
+  'about me stack': 'about-me',
 }
 
 export function lifeHackById(id: string): LifeHackModule | undefined {

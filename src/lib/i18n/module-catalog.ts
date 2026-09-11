@@ -327,6 +327,34 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
       ],
     },
   },
+  'about-me': {
+    en: {
+      title: 'About Me',
+      description:
+        'Upload writings, blogs, resumes, website copy, and social exports so the Advisor can understand who you are.',
+      features: [
+        'Life archive upload',
+        'Paste personal writing',
+        'Facebook export import',
+        'Resume and bio context',
+        'Advisor personality RAG',
+        'Delete anytime',
+      ],
+    },
+    es: {
+      title: 'Sobre Mí',
+      description:
+        'Sube escritos, blogs, currículums, texto de tu web y exportaciones sociales para que el Asesor te conozca mejor.',
+      features: [
+        'Archivo de vida',
+        'Pegar escritura personal',
+        'Importar exportación de Facebook',
+        'Contexto de currículum y bio',
+        'RAG de personalidad para el Asesor',
+        'Eliminar en cualquier momento',
+      ],
+    },
+  },
   'write-in-my-voice': {
     en: {
       title: 'Write In My Voice',
