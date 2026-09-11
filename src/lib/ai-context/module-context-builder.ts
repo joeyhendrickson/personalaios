@@ -496,6 +496,34 @@ function extractAboutMe(moduleId: string, data: Record<string, unknown[]>): Modu
   if (profile?.personality_summary) {
     summary.subjectiveNotes.push(str(profile.personality_summary, 500))
   }
+  const attributes = Array.isArray(profile?.attributes) ? profile.attributes : []
+  const attributeNames = attributes
+    .map((item) => {
+      if (!item || typeof item !== 'object') return ''
+      const name = (item as { name?: unknown }).name
+      return typeof name === 'string' ? name : ''
+    })
+    .filter(Boolean)
+    .slice(0, 8)
+  if (attributeNames.length) {
+    summary.recentHighlights.push(`Personality attributes: ${attributeNames.join(', ')}`)
+  }
+  const confidence =
+    typeof profile?.personality_confidence === 'number' ? Number(profile.personality_confidence) : 0
+  const confirmations =
+    typeof profile?.confirmed_interaction_count === 'number'
+      ? Number(profile.confirmed_interaction_count)
+      : 0
+  if (confidence >= 0.9) {
+    summary.recentHighlights.push(
+      `ABOUT ME HIGH CONFIDENCE (${Math.round(confidence * 100)}%): naturally check one stored attribute against what they are saying. Do not quiz them. Confirmed matching Advisor turns: ${confirmations}/10.`
+    )
+  }
+  if (typeof profile?.myers_briggs === 'string' && profile.myers_briggs) {
+    summary.objectiveFacts.push(
+      `Myers-Briggs assumption after confirmed chats: ${str(profile.myers_briggs, 8)}`
+    )
+  }
   if (typeof profile?.zodiac_display === 'string' && profile.zodiac_display) {
     summary.objectiveFacts.push(
       `Astrological sign from About Me documents: ${str(profile.zodiac_display, 24)} (${str(profile.zodiac_source || 'unknown', 24)})`

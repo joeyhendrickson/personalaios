@@ -5,6 +5,10 @@ import { MIN_ABOUT_ME_WORDS } from '@/lib/about-me/constants'
 import { AboutMePersonalityAnalyzer } from '@/lib/about-me/personality-analyzer'
 import { syncAboutMeProfileToPinecone } from '@/lib/about-me/sync'
 import type { AboutMePersonalityProfile } from '@/lib/about-me/types'
+import {
+  collectAndScoreUnderstanding,
+  persistUnderstandingScore,
+} from '@/lib/about-me/understanding-signals'
 import { resolveUserOpenAIKey } from '@/lib/write-in-my-voice/openai-key'
 
 async function requireUser() {
@@ -22,6 +26,8 @@ function serializeProfile(row: Record<string, unknown> | null) {
   return {
     personality_summary: row.personality_summary,
     traits: row.traits ?? [],
+    attributes: row.attributes ?? [],
+    personality_confidence: row.personality_confidence ?? null,
     zodiac_sign: row.zodiac_sign ?? null,
     zodiac_display: row.zodiac_display ?? null,
     zodiac_source: row.zodiac_source ?? 'none',
@@ -30,6 +36,10 @@ function serializeProfile(row: Record<string, unknown> | null) {
     evidence: row.evidence ?? {},
     document_count: row.document_count ?? 0,
     total_words: row.total_words ?? 0,
+    confirmed_interaction_count: row.confirmed_interaction_count ?? 0,
+    myers_briggs: row.myers_briggs ?? null,
+    myers_briggs_rationale: row.myers_briggs_rationale ?? null,
+    recommendations: row.recommendations ?? null,
     last_generated_at: row.last_generated_at,
     updated_at: row.updated_at,
   }
@@ -50,7 +60,13 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    return NextResponse.json({ profile: serializeProfile(profile) })
+    let understanding = null
+    try {
+      understanding = await collectAndScoreUnderstanding(user.id)
+    } catch (err) {
+      console.error('[about-me/profile GET] understanding score failed', err)
+    }
+    return NextResponse.json({ profile: serializeProfile(profile), understanding })
   } catch (error) {
     console.error('[about-me/profile GET]', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -107,6 +123,8 @@ export async function POST() {
           user_id: user.id,
           personality_summary: result.personality_summary,
           traits: result.traits,
+          attributes: result.attributes,
+          personality_confidence: result.personality_confidence,
           zodiac_sign: result.zodiac_sign,
           zodiac_display: result.zodiac_display,
           zodiac_source: result.zodiac_source,
@@ -131,11 +149,13 @@ export async function POST() {
     }
 
     await syncAboutMeProfileToPinecone({ userId: user.id, profile: result })
+    const understanding = await collectAndScoreUnderstanding(user.id)
+    await persistUnderstandingScore(user.id, understanding)
     void refreshUserContextCache(user.id).catch((err) =>
       console.error('[about-me/profile] context cache refresh failed', err)
     )
 
-    return NextResponse.json({ profile: serializeProfile(saved) })
+    return NextResponse.json({ profile: serializeProfile(saved), understanding })
   } catch (error) {
     console.error('[about-me/profile POST]', error)
     return NextResponse.json(

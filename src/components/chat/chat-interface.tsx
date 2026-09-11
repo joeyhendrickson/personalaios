@@ -1377,6 +1377,17 @@ export function ChatInterface({
               { id: `rt-a-${Date.now()}`, role: 'assistant', content: text },
             ])
           }
+          if (text) {
+            const lastUser =
+              [...messagesRef.current].reverse().find((msg) => msg.role === 'user')?.content || ''
+            if (lastUser) {
+              void fetch('/api/about-me/advisor-turn', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userMessage: lastUser, assistantMessage: text }),
+              }).catch(() => {})
+            }
+          }
           if (text && advisorOfferedDashboardAdd(text)) {
             const prev = messagesRef.current
             const conversation = messageId

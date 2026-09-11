@@ -71,6 +71,9 @@ describe('buildModuleSummaryForModule about-me', () => {
           personality_summary: 'You are steady and long-game oriented.',
           zodiac_display: 'Capricorn',
           zodiac_source: 'birthdate',
+          personality_confidence: 0.92,
+          confirmed_interaction_count: 4,
+          attributes: [{ name: 'steadfast', category: 'drive' }],
         },
       ],
     })
@@ -78,6 +81,8 @@ describe('buildModuleSummaryForModule about-me', () => {
     expect(summary.hasData).toBe(true)
     expect(summary.objectiveFacts.some((fact) => fact.includes('Capricorn'))).toBe(true)
     expect(summary.subjectiveNotes.some((note) => note.includes('long-game'))).toBe(true)
+    expect(summary.recentHighlights.some((h) => h.includes('steadfast'))).toBe(true)
+    expect(summary.recentHighlights.some((h) => h.includes('HIGH CONFIDENCE'))).toBe(true)
   })
 })
 

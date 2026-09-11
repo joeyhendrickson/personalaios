@@ -18,9 +18,18 @@ type DocumentRow = {
   created_at: string
 }
 
+type PersonalityAttribute = {
+  name: string
+  category?: string
+  evidence?: string
+  confidence?: number
+}
+
 type PersonalityProfile = {
   personality_summary: string
   traits: string[]
+  attributes?: PersonalityAttribute[]
+  personality_confidence?: number | null
   zodiac_sign: string | null
   zodiac_display: string | null
   zodiac_source: string
@@ -28,7 +37,29 @@ type PersonalityProfile = {
   birthdate_iso: string | null
   document_count: number
   total_words: number
+  confirmed_interaction_count?: number
+  myers_briggs?: string | null
+  myers_briggs_rationale?: string | null
+  recommendations?: {
+    books?: Array<{ title: string; author?: string; why?: string }>
+    movies?: Array<{ title: string; why?: string }>
+    songs?: Array<{ title: string; artist?: string; why?: string }>
+  } | null
   last_generated_at: string
+}
+
+type UnderstandingSnapshot = {
+  score: number
+  level: string
+  label: string
+  breakdown: Record<string, number>
+  nextAction: string
+  weeklyStreak: number
+  confirmationCount: number
+  confirmationsNeeded: number
+  personalityConfidence: number
+  myersBriggsUnlocked: boolean
+  recommendationsUnlocked: boolean
 }
 
 function displayTitle(doc: DocumentRow): string {
@@ -43,6 +74,7 @@ export default function AboutMeModulePage() {
   const [documents, setDocuments] = useState<DocumentRow[]>([])
   const [totalWords, setTotalWords] = useState(0)
   const [profile, setProfile] = useState<PersonalityProfile | null>(null)
+  const [understanding, setUnderstanding] = useState<UnderstandingSnapshot | null>(null)
   const [sourceType, setSourceType] = useState<AboutMeSourceType>('writing')
   const [title, setTitle] = useState('')
   const [pasteText, setPasteText] = useState('')
@@ -70,6 +102,7 @@ export default function AboutMeModulePage() {
       if (profileRes.ok) {
         const profileJson = await profileRes.json()
         setProfile(profileJson.profile ?? null)
+        setUnderstanding(profileJson.understanding ?? null)
       }
     } catch (e) {
       console.error('Failed to load About Me data', e)
@@ -155,6 +188,7 @@ export default function AboutMeModulePage() {
       const json = await res.json()
       if (!res.ok) throw new Error(json?.error || 'Could not generate personality summary')
       setProfile(json.profile ?? null)
+      setUnderstanding(json.understanding ?? null)
       setSuccess('Personality summary saved. It will still be here when you come back.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Personality summary failed')
@@ -199,7 +233,7 @@ export default function AboutMeModulePage() {
         </div>
       </div>
 
-      <div className="container mx-auto px-6 py-8 space-y-6 max-w-4xl">
+      <div className="container mx-auto px-6 py-8 space-y-6 max-w-4xl pb-36">
         <div className="bg-white rounded-lg border border-gray-200 p-5">
           <p className="text-sm text-gray-700">
             About Me is your life archive — not a writing-style trainer. Use{' '}
@@ -285,12 +319,129 @@ export default function AboutMeModulePage() {
                 Zodiac notes use traditional / popular associations only when a sign can be read
                 from your documents. They are not a diagnosis.
               </p>
+              {typeof profile.personality_confidence === 'number' && (
+                <p className="text-xs text-indigo-800">
+                  Profile confidence: {Math.round(profile.personality_confidence * 100)}%. The
+                  Advisor starts confirming this reading in chat at 90%.
+                </p>
+              )}
             </div>
           ) : (
             <p className="text-sm text-gray-600">
               {documents.length === 0
                 ? 'Save a file first, then generate a personality summary. The summary is stored so you do not have to recreate it.'
                 : 'No summary yet. Generate one from the files already saved to your account.'}
+            </p>
+          )}
+        </div>
+
+        {profile && (profile.attributes?.length || 0) > 0 && (
+          <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
+            <h2 className="font-semibold text-gray-900">Attributes</h2>
+            <p className="text-sm text-gray-600">
+              Patterns from your saved files, used as a heuristic lens on your personality.
+            </p>
+            <ul className="space-y-2">
+              {profile.attributes!.map((attr) => (
+                <li
+                  key={attr.name}
+                  className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-gray-900 capitalize">
+                      {attr.name}
+                    </span>
+                    {attr.category && (
+                      <span className="text-xs text-gray-600 bg-white border border-gray-200 rounded-full px-2 py-0.5">
+                        {attr.category}
+                      </span>
+                    )}
+                    {typeof attr.confidence === 'number' && (
+                      <span className="text-xs text-gray-500">
+                        {Math.round(attr.confidence * 100)}%
+                      </span>
+                    )}
+                  </div>
+                  {attr.evidence && <p className="mt-1 text-xs text-gray-600">{attr.evidence}</p>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
+          <h2 className="font-semibold text-gray-900">Myers-Briggs and taste unlocks</h2>
+          <p className="text-sm text-gray-600">
+            After 10 Advisor conversations that match your About Me reading, LifeStacks estimates a
+            Myers-Briggs type and suggests books, movies, and songs.
+          </p>
+          <p className="text-sm text-gray-800">
+            Matching conversations: {profile?.confirmed_interaction_count ?? 0} / 10
+          </p>
+          {understanding?.myersBriggsUnlocked && profile?.myers_briggs ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-2">
+              <p className="text-lg font-semibold text-amber-950">{profile.myers_briggs}</p>
+              {profile.myers_briggs_rationale && (
+                <p className="text-sm text-amber-950">{profile.myers_briggs_rationale}</p>
+              )}
+              <p className="text-xs text-amber-800">
+                An assumption after confirmed conversations — not a formal test.
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-600">
+              Myers-Briggs stays locked until the Advisor confirms 10 aligned conversations and the
+              profile is high-confidence.
+            </p>
+          )}
+          {understanding?.recommendationsUnlocked && profile?.recommendations ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900 mb-2">Books</h3>
+                <ul className="space-y-2">
+                  {(profile.recommendations.books ?? []).map((book) => (
+                    <li key={book.title} className="text-sm text-gray-800">
+                      <span className="font-medium">{book.title}</span>
+                      {book.author ? ` — ${book.author}` : ''}
+                      {book.why ? (
+                        <span className="block text-xs text-gray-500">{book.why}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900 mb-2">Movies</h3>
+                <ul className="space-y-2">
+                  {(profile.recommendations.movies ?? []).map((movie) => (
+                    <li key={movie.title} className="text-sm text-gray-800">
+                      <span className="font-medium">{movie.title}</span>
+                      {movie.why ? (
+                        <span className="block text-xs text-gray-500">{movie.why}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900 mb-2">Songs</h3>
+                <ul className="space-y-2">
+                  {(profile.recommendations.songs ?? []).map((song) => (
+                    <li key={`${song.title}-${song.artist}`} className="text-sm text-gray-800">
+                      <span className="font-medium">{song.title}</span>
+                      {song.artist ? ` — ${song.artist}` : ''}
+                      {song.why ? (
+                        <span className="block text-xs text-gray-500">{song.why}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500">
+              Media picks unlock with Myers-Briggs after those 10 matching conversations and a
+              sturdy archive.
             </p>
           )}
         </div>
@@ -426,6 +577,40 @@ export default function AboutMeModulePage() {
           )}
         </div>
       </div>
+
+      {understanding && (
+        <div className="fixed bottom-0 inset-x-0 z-40 border-t border-indigo-200 bg-white/95 backdrop-blur-sm">
+          <div className="container mx-auto max-w-4xl px-6 py-3">
+            <div className="flex items-center justify-between gap-3 mb-1">
+              <p className="text-sm font-semibold text-gray-900">
+                Advisor understanding · {understanding.label} · {Math.round(understanding.score)}%
+              </p>
+              {understanding.weeklyStreak > 0 && (
+                <p className="text-xs text-indigo-700">{understanding.weeklyStreak}-week rhythm</p>
+              )}
+            </div>
+            <div className="h-2.5 rounded-full bg-gray-200 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  understanding.level === 'deep'
+                    ? 'bg-emerald-600'
+                    : understanding.level === 'advanced'
+                      ? 'bg-indigo-600'
+                      : understanding.level === 'basic'
+                        ? 'bg-blue-500'
+                        : 'bg-slate-400'
+                }`}
+                style={{ width: `${Math.min(100, Math.max(2, understanding.score))}%` }}
+              />
+            </div>
+            <p className="mt-1 text-xs text-gray-600">{understanding.nextAction}</p>
+            <p className="mt-0.5 text-[11px] text-gray-400">
+              50% basic · 75% advanced · 90% deep — built from your files, stacks, Advisor chats,
+              and how regularly you come back.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

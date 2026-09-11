@@ -1,8 +1,17 @@
+import type { AboutMeAttribute } from './attributes'
 import type { ZodiacResolution, ZodiacSign, ZodiacSource } from './zodiac'
+
+export type AboutMeRecommendations = {
+  books: Array<{ title: string; author: string; why: string }>
+  movies: Array<{ title: string; why: string }>
+  songs: Array<{ title: string; artist: string; why: string }>
+}
 
 export type AboutMePersonalityProfile = {
   personality_summary: string
   traits: string[]
+  attributes: AboutMeAttribute[]
+  personality_confidence: number
   zodiac_sign: ZodiacSign | null
   zodiac_display: string | null
   zodiac_source: ZodiacSource

@@ -3,6 +3,7 @@ import 'server-only'
 import OpenAI from 'openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
+import { estimatePersonalityConfidence, sanitizeAttributes } from './attributes'
 import { ABOUT_ME_MODULE_ID } from './constants'
 import type { AboutMePersonalityProfile } from './types'
 import {
@@ -46,6 +47,26 @@ export function buildDeterministicPersonalityProfile(
 
   const zodiacNotes = describeZodiac(zodiac)
   const traits = zodiac.sign ? [...ZODIAC_TRAITS[zodiac.sign].traits] : []
+  const attributes = traits.slice(0, 4).map((name) => ({
+    name,
+    category: zodiac.sign ? ('astrology' as const) : ('identity' as const),
+    evidence: zodiac.sign
+      ? `Traditional ${zodiac.displayName} association, held lightly until documents confirm it.`
+      : 'Inferred from the saved archive.',
+    confidence: zodiac.sign ? 0.42 : 0.3,
+  }))
+  const sourceTypes = new Set(documents.map((d) => d.source_type)).size
+  const totalWords = documents.reduce(
+    (sum, d) => sum + (d.content_text?.split(/\s+/).filter(Boolean).length ?? 0),
+    0
+  )
+  const personalityConfidence = estimatePersonalityConfidence({
+    totalWords,
+    documentCount: documents.length,
+    sourceTypes,
+    attributeCount: attributes.length,
+    zodiacResolved: Boolean(zodiac.sign),
+  })
 
   const summaryParts = [
     `This reading is based on ${documents.length} saved About Me file${documents.length === 1 ? '' : 's'} that stay in your account and are indexed for the Advisor.`,
@@ -69,6 +90,8 @@ export function buildDeterministicPersonalityProfile(
   return {
     personality_summary: summaryParts.join('\n\n'),
     traits,
+    attributes,
+    personality_confidence: personalityConfidence,
     zodiac_sign: zodiac.sign,
     zodiac_display: zodiac.displayName,
     zodiac_source: zodiac.source,
@@ -118,6 +141,14 @@ Return JSON with this exact shape:
 {
   "personality_summary": "2-5 short paragraphs, second person (you). Ground claims in the documents. If zodiac is available, weave traditional associations as a loose lens and say they come from popular astrology, not proof.",
   "traits": ["4-8 short trait phrases grounded in the documents"],
+  "attributes": [
+    {
+      "name": "short lowercase attribute like steadfast",
+      "category": "drive|relating|thinking|values|energy|communication|identity",
+      "evidence": "short quote or pattern from the documents",
+      "confidence": 0.0
+    }
+  ],
   "zodiac_notes": "one or two sentences about whether a sign could be determined and how you used it"
 }
 
@@ -167,10 +198,25 @@ ${combined}`,
       const summary = str(parsed.personality_summary)
       if (!summary) return fallback
 
+      const attributes = sanitizeAttributes(parsed.attributes)
+      const sourceTypes = new Set(documents.map((d) => d.source_type)).size
+      const totalWords = documents.reduce(
+        (sum, d) => sum + (d.content_text?.split(/\s+/).filter(Boolean).length ?? 0),
+        0
+      )
+      const mergedAttributes = attributes.length ? attributes : fallback.attributes
       return {
         ...fallback,
         personality_summary: summary,
         traits: strArray(parsed.traits).length ? strArray(parsed.traits) : fallback.traits,
+        attributes: mergedAttributes,
+        personality_confidence: estimatePersonalityConfidence({
+          totalWords,
+          documentCount: documents.length,
+          sourceTypes,
+          attributeCount: mergedAttributes.length,
+          zodiacResolved: Boolean(zodiac.sign),
+        }),
         zodiac_notes: str(parsed.zodiac_notes) || fallback.zodiac_notes,
       }
     } catch (error) {

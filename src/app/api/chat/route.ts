@@ -11,6 +11,7 @@ import {
   isFactualDataQuestion,
   userWantsMoreDetail,
 } from '@/lib/advisor/response-length'
+import { runAboutMeAdvisorTurn } from '@/lib/about-me/advisor-turn'
 
 /** Stream `error` parts are often plain objects, not `Error` — `String(obj)` becomes "[object Object]". */
 function formatStreamError(err: unknown): string {
@@ -312,7 +313,13 @@ Always provide specific, actionable advice based on their actual dashboard data 
 
 LANGUAGE INSTRUCTION:
 ${language === 'es' ? 'Respond in Spanish (español) for all your messages. Use natural, conversational Spanish and maintain a helpful, encouraging tone.' : 'Respond in English for all your messages.'}`,
-      onFinish: async ({ usage }) => {
+      onFinish: async (event) => {
+        const assistantMessage = typeof event.text === 'string' ? event.text : ''
+        void runAboutMeAdvisorTurn({
+          userId: user.id,
+          userMessage: lastUserMsg,
+          assistantMessage,
+        }).catch((err) => console.error('[Advisor About Me post-turn]', err))
         await logAfterVercelSdkCall({
           startMs,
           userId: user.id,
@@ -321,7 +328,7 @@ ${language === 'es' ? 'Respond in Spanish (español) for all your messages. Use 
           route: '/api/chat',
           model: modelId,
           description: 'Generated chat response using current user context.',
-          result: { usage },
+          result: { usage: event.usage },
         })
       },
     })

@@ -143,6 +143,9 @@ export async function syncAboutMeProfileToPinecone(input: {
     input.profile.personality_summary,
     input.profile.zodiac_notes,
     input.profile.traits.length ? `Traits: ${input.profile.traits.join(', ')}` : '',
+    input.profile.attributes?.length
+      ? `Attributes: ${input.profile.attributes.map((a) => a.name).join(', ')}`
+      : '',
     input.profile.zodiac_display
       ? `Zodiac: ${input.profile.zodiac_display} (${input.profile.zodiac_source})`
       : 'Zodiac: not determined from saved documents',
