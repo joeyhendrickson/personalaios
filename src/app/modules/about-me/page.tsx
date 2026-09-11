@@ -8,6 +8,8 @@ import {
   ABOUT_ME_SOURCE_TYPES,
   type AboutMeSourceType,
 } from '@/lib/about-me/constants'
+import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
+import type { UnderstandingSnapshot } from '@/lib/about-me/understanding'
 
 type DocumentRow = {
   id: string
@@ -47,20 +49,6 @@ type PersonalityProfile = {
     songs?: Array<{ title: string; artist?: string; why?: string }>
   } | null
   last_generated_at: string
-}
-
-type UnderstandingSnapshot = {
-  score: number
-  level: string
-  label: string
-  breakdown: Record<string, number>
-  nextAction: string
-  weeklyStreak: number
-  confirmationCount: number
-  confirmationsNeeded: number
-  personalityConfidence: number
-  myersBriggsUnlocked: boolean
-  recommendationsUnlocked: boolean
 }
 
 function displayTitle(doc: DocumentRow): string {
@@ -596,39 +584,7 @@ export default function AboutMeModulePage() {
         </div>
       </div>
 
-      {understanding && (
-        <div className="fixed bottom-0 inset-x-0 z-40 border-t border-indigo-200 bg-white/95 backdrop-blur-sm">
-          <div className="container mx-auto max-w-4xl px-6 py-3">
-            <div className="flex items-center justify-between gap-3 mb-1">
-              <p className="text-sm font-semibold text-gray-900">
-                Advisor understanding · {understanding.label} · {Math.round(understanding.score)}%
-              </p>
-              {understanding.weeklyStreak > 0 && (
-                <p className="text-xs text-indigo-700">{understanding.weeklyStreak}-week rhythm</p>
-              )}
-            </div>
-            <div className="h-2.5 rounded-full bg-gray-200 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  understanding.level === 'deep'
-                    ? 'bg-emerald-600'
-                    : understanding.level === 'advanced'
-                      ? 'bg-indigo-600'
-                      : understanding.level === 'basic'
-                        ? 'bg-blue-500'
-                        : 'bg-slate-400'
-                }`}
-                style={{ width: `${Math.min(100, Math.max(2, understanding.score))}%` }}
-              />
-            </div>
-            <p className="mt-1 text-xs text-gray-600">{understanding.nextAction}</p>
-            <p className="mt-0.5 text-[11px] text-gray-400">
-              50% basic · 75% advanced · 90% deep — files, stacks, Advisor chats, and weekly rhythm,
-              aimed at your goals and wellness.
-            </p>
-          </div>
-        </div>
-      )}
+      {understanding && <UnderstandingMeter understanding={understanding} />}
     </div>
   )
 }

@@ -67,6 +67,8 @@ import { ExpandableDescription } from '@/components/ui/expandable-description'
 import { NextStepWelcome } from '@/components/dream-catcher/next-step-welcome'
 import { AppShell } from '@/components/layout/app-shell'
 import { TodayAtAGlance } from '@/components/dashboard/today-at-a-glance'
+import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
+import { useUnderstanding } from '@/components/about-me/use-understanding'
 
 // Type definitions
 
@@ -337,6 +339,7 @@ export default function Dashboard() {
   const addGoalGuard = useGuardedAsync()
   const updateProjectGuard = useGuardedAsync()
   const { t, language } = useLanguage()
+  const understanding = useUnderstanding()
   const searchParams = useSearchParams()
   const router = useRouter()
   // Gate brand-new users (empty dashboard, never onboarded) into Dream Catcher
@@ -1766,6 +1769,12 @@ export default function Dashboard() {
       {showLifePlanWelcome && <NextStepWelcome onDismiss={() => setShowLifePlanWelcome(false)} />}
 
       <TodayAtAGlance onProfile={setShellProfile} />
+
+      {understanding && (
+        <div className="container mx-auto px-6 mt-4">
+          <UnderstandingMeter understanding={understanding} variant="compact" />
+        </div>
+      )}
 
       <div id="workspace" className="container mx-auto px-6 pb-24">
         <h2 className="mb-4 text-right text-2xl font-bold tracking-tight text-gold">

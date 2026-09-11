@@ -37,6 +37,8 @@ import {
   User,
 } from 'lucide-react'
 import RatingStars from '@/components/rating-stars'
+import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
+import { useUnderstanding } from '@/components/about-me/use-understanding'
 import { localizeModule } from '@/lib/i18n/module-catalog'
 import { AppShell } from '@/components/layout/app-shell'
 
@@ -683,6 +685,7 @@ const categories = [
 
 export default function ModulesPage() {
   const { t, language } = useLanguage()
+  const understanding = useUnderstanding()
   const localizedModules = modules.map((module) => localizeModule(module, language))
   const translateCategory = (category: string) => t(`modules.category.${category}`)
   const translateComplexity = (complexity: string) => t(`modules.complexity.${complexity}`)
@@ -1022,6 +1025,11 @@ export default function ModulesPage() {
         <div className="px-4 pb-2 pt-8 sm:px-8">
           <h1 className="text-3xl font-bold text-[#1f2933] sm:text-4xl">{t('modules.title')}</h1>
           <p className="mt-1 text-sm text-gray-600">{t('modules.subtitle')}</p>
+          {understanding && isModuleInstalled('about-me') && (
+            <div className="mt-4 max-w-4xl">
+              <UnderstandingMeter understanding={understanding} variant="compact" />
+            </div>
+          )}
         </div>
 
         {/* Filters */}

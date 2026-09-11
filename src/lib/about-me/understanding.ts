@@ -12,9 +12,18 @@ export type UnderstandingBreakdown = {
   archive: number
   personality: number
   stacks: number
+  dashboard: number
   advisor: number
   confirmations: number
   consistency: number
+}
+
+export type UnderstandingQuest = {
+  id: string
+  title: string
+  reason: string
+  href: string
+  surface: 'about-me' | 'dashboard' | 'stacks' | 'advisor'
 }
 
 export type UnderstandingSnapshot = {
@@ -23,10 +32,12 @@ export type UnderstandingSnapshot = {
   label: string
   breakdown: UnderstandingBreakdown
   nextAction: string
+  quests: UnderstandingQuest[]
   weeklyStreak: number
   confirmationCount: number
   confirmationsNeeded: number
   personalityConfidence: number
+  daysSinceLastActivity: number
   myersBriggsUnlocked: boolean
   recommendationsUnlocked: boolean
 }
@@ -39,6 +50,7 @@ export type UnderstandingSignals = {
   attributeCount: number
   personalityConfidence: number
   modulesWithData: number
+  dashboardActivity: number
   advisorTurns: number
   recentAdvisorDays: number
   daysSinceLastActivity: number
@@ -57,8 +69,9 @@ function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n))
 }
 
-function diminishing(value: number, halfLife: number, max: number): number {
-  return max * (1 - Math.exp(-(Math.max(0, value) / halfLife)))
+function ratio(value: number, k: number): number {
+  const v = Math.max(0, value)
+  return v / (v + k)
 }
 
 export function levelFromScore(score: number): UnderstandingLevel {
@@ -68,92 +81,203 @@ export function levelFromScore(score: number): UnderstandingLevel {
   return 'building'
 }
 
+function applyMaintenanceCap(score: number, daysSince: number): number {
+  if (daysSince > 30) return Math.min(score, 49)
+  if (daysSince > 14) return Math.min(score, 74)
+  if (daysSince > 7) return Math.min(score, 89)
+  return score
+}
+
+export function buildUnderstandingQuests(
+  signals: UnderstandingSignals,
+  score: number
+): UnderstandingQuest[] {
+  const remaining = Math.max(0, CONFIRMATIONS_FOR_MYERS_BRIGGS - signals.confirmationCount)
+  const candidates: UnderstandingQuest[] = []
+
+  if (signals.documentCount === 0) {
+    candidates.push({
+      id: 'upload',
+      title: 'Save a life file',
+      reason: 'The Advisor cannot know you from a blank archive.',
+      href: '/modules/about-me',
+      surface: 'about-me',
+    })
+  } else if (!signals.hasPersonalitySummary) {
+    candidates.push({
+      id: 'summary',
+      title: 'Generate your personality summary',
+      reason: 'Turn the files you already saved into a working model.',
+      href: '/modules/about-me',
+      surface: 'about-me',
+    })
+  } else if (signals.documentCount < 3) {
+    candidates.push({
+      id: 'another-file',
+      title: 'Add another kind of file',
+      reason: 'A second source makes the reading harder to fake and easier to trust.',
+      href: '/modules/about-me',
+      surface: 'about-me',
+    })
+  }
+
+  if (signals.dashboardActivity < 3) {
+    candidates.push({
+      id: 'dashboard',
+      title: 'Move a goal, task, or habit',
+      reason: 'Dashboard activity is how understanding turns into a better week.',
+      href: '/dashboard#workspace',
+      surface: 'dashboard',
+    })
+  }
+
+  if (signals.modulesWithData < 3) {
+    candidates.push({
+      id: 'stacks',
+      title: 'Fill out another Stack',
+      reason: 'Fitness, gratitude, budget, or relationships thicken the picture.',
+      href: '/modules',
+      surface: 'stacks',
+    })
+  }
+
+  if (signals.advisorTurns < 8 || remaining > 0) {
+    candidates.push({
+      id: 'advisor',
+      title:
+        remaining > 0 ? 'Talk with the Advisor about a real goal' : 'Check in with the Advisor',
+      reason:
+        remaining > 0
+          ? `${remaining} matching conversation${remaining === 1 ? '' : 's'} left before Myers-Briggs can unlock.`
+          : 'A short coaching loop keeps the model honest this week.',
+      href: '/dashboard',
+      surface: 'advisor',
+    })
+  }
+
+  if (signals.daysSinceLastActivity > 3) {
+    candidates.push({
+      id: 'rhythm',
+      title: 'Come back this week',
+      reason:
+        signals.daysSinceLastActivity > 7
+          ? 'Understanding drops a tier if you go quiet for too long.'
+          : 'A weekly streak is what holds basic, advanced, and deep.',
+      href: '/dashboard',
+      surface: 'dashboard',
+    })
+  }
+
+  if (score >= 85 && score < 90) {
+    candidates.unshift({
+      id: 'near-deep',
+      title: 'One more honest week',
+      reason:
+        'You are close to deep understanding — streak and a matching Advisor chat will do it.',
+      href: '/dashboard',
+      surface: 'advisor',
+    })
+  }
+
+  const seen = new Set<string>()
+  const unique = candidates.filter((q) => {
+    if (seen.has(q.id)) return false
+    seen.add(q.id)
+    return true
+  })
+
+  if (!unique.length) {
+    unique.push({
+      id: 'maintain',
+      title: 'Keep the weekly loop',
+      reason:
+        'Deep understanding stays only if you keep living in the dashboard, stacks, and Advisor.',
+      href: '/dashboard#workspace',
+      surface: 'dashboard',
+    })
+  }
+
+  return unique.slice(0, 3)
+}
+
 export function computeUnderstanding(signals: UnderstandingSignals): UnderstandingSnapshot {
   const archive = clamp(
-    diminishing(signals.totalWords, 3500, 14) +
-      diminishing(signals.documentCount, 5, 5) +
-      diminishing(signals.sourceTypes, 3, 3),
+    18 *
+      (0.5 * ratio(signals.totalWords, 2000) +
+        0.3 * ratio(signals.documentCount, 3) +
+        0.2 * ratio(signals.sourceTypes, 2)),
     0,
-    22
+    18
   )
   const personality = clamp(
-    (signals.hasPersonalitySummary ? 4 : 0) +
-      Math.min(signals.attributeCount, 8) * 0.5 +
-      signals.personalityConfidence * 2,
+    8 *
+      ((signals.hasPersonalitySummary ? 0.4 : 0) +
+        0.35 * Math.min(signals.attributeCount / 6, 1) +
+        0.25 * Math.min(signals.personalityConfidence, 1)),
     0,
-    10
+    8
   )
-  const stacks = clamp(diminishing(signals.modulesWithData, 5, 22), 0, 22)
+  const stacks = clamp(16 * ratio(signals.modulesWithData, 3), 0, 16)
+  const dashboard = clamp(12 * ratio(signals.dashboardActivity, 4), 0, 12)
   const advisor = clamp(
-    diminishing(signals.advisorTurns, 18, 18) + Math.min(signals.recentAdvisorDays / 8, 1) * 4,
+    16 * (0.7 * ratio(signals.advisorTurns, 10) + 0.3 * ratio(signals.recentAdvisorDays, 5)),
     0,
-    22
+    16
   )
   const confirmationRatio = Math.min(signals.confirmationCount / CONFIRMATIONS_FOR_MYERS_BRIGGS, 1)
-  const confirmations = clamp(16 * confirmationRatio * (0.65 + 0.35 * confirmationRatio), 0, 16)
+  const confirmations = clamp(16 * confirmationRatio ** 1.4, 0, 16)
 
   let consistency = 0
-  if (signals.daysSinceLastActivity <= 2) consistency = 8
-  else if (signals.daysSinceLastActivity <= 7) consistency = 6
+  if (signals.daysSinceLastActivity <= 2) consistency = 10
+  else if (signals.daysSinceLastActivity <= 7) consistency = 7
   else if (signals.daysSinceLastActivity <= 14) consistency = 3
-  else if (signals.daysSinceLastActivity <= 30) consistency = 1
-  consistency = clamp(consistency + Math.min(signals.weeklyStreak, 4) * 0.5, 0, 10)
+  consistency = clamp(consistency + Math.min(signals.weeklyStreak, 4), 0, 14)
+
+  const lifeLoop =
+    signals.documentCount >= 1 &&
+    signals.daysSinceLastActivity <= 7 &&
+    (signals.advisorTurns >= 1 || signals.modulesWithData >= 1 || signals.dashboardActivity >= 1)
+      ? 8
+      : 0
 
   const breakdown: UnderstandingBreakdown = {
     archive: Math.round(archive * 10) / 10,
     personality: Math.round(personality * 10) / 10,
     stacks: Math.round(stacks * 10) / 10,
+    dashboard: Math.round(dashboard * 10) / 10,
     advisor: Math.round(advisor * 10) / 10,
     confirmations: Math.round(confirmations * 10) / 10,
     consistency: Math.round(consistency * 10) / 10,
   }
 
-  const raw =
+  const raw = clamp(
     breakdown.archive +
-    breakdown.personality +
-    breakdown.stacks +
-    breakdown.advisor +
-    breakdown.confirmations +
-    breakdown.consistency
-  const score = Math.round(clamp(raw, 0, 100) * 10) / 10
+      breakdown.personality +
+      breakdown.stacks +
+      breakdown.dashboard +
+      breakdown.advisor +
+      breakdown.confirmations +
+      breakdown.consistency +
+      lifeLoop,
+    0,
+    100
+  )
+  const score = Math.round(applyMaintenanceCap(raw, signals.daysSinceLastActivity) * 10) / 10
   const level = levelFromScore(score)
-  const remaining = Math.max(0, CONFIRMATIONS_FOR_MYERS_BRIGGS - signals.confirmationCount)
-
-  let nextAction =
-    'Upload a life document so the Advisor can help with your real goals and wellness.'
-  if (signals.documentCount === 0) {
-    nextAction = 'Save a bio or journal so advice can fit the actual you, not a generic plan.'
-  } else if (!signals.hasPersonalitySummary) {
-    nextAction =
-      'Generate a personality summary, then use it to steer goals — not just to label you.'
-  } else if (signals.modulesWithData < 2) {
-    nextAction =
-      'Add a wellness or goals stack (fitness, gratitude, habits, budget) so knowing you turns into better days.'
-  } else if (signals.advisorTurns < 6) {
-    nextAction = 'Ask the Advisor for help with one current goal or wellness stuck point this week.'
-  } else if (remaining > 0) {
-    nextAction = `${remaining} more matching Advisor conversation${remaining === 1 ? '' : 's'} unlock Myers-Briggs. Keep those chats about goals and how you actually feel.`
-  } else if (signals.daysSinceLastActivity > 7) {
-    nextAction =
-      'Check in this week on a goal or habit — understanding fades if life logging stops.'
-  } else if (score < 90) {
-    nextAction =
-      'Keep a weekly loop: update a stack, move a goal, and talk with the Advisor about what changed.'
-  } else {
-    nextAction =
-      'Stay in rhythm. Deep understanding is only useful if it keeps improving your goals and wellness.'
-  }
+  const quests = buildUnderstandingQuests(signals, score)
 
   return {
     score,
     level,
     label: LEVEL_LABELS[level],
     breakdown,
-    nextAction,
+    nextAction: quests[0]?.title || 'Keep showing up.',
+    quests,
     weeklyStreak: signals.weeklyStreak,
     confirmationCount: signals.confirmationCount,
     confirmationsNeeded: CONFIRMATIONS_FOR_MYERS_BRIGGS,
     personalityConfidence: signals.personalityConfidence,
+    daysSinceLastActivity: signals.daysSinceLastActivity,
     myersBriggsUnlocked: canUnlockMyersBriggs({
       confirmationCount: signals.confirmationCount,
       personalityConfidence: signals.personalityConfidence,

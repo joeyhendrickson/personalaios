@@ -41,36 +41,53 @@ export async function collectAndScoreUnderstanding(userId: string): Promise<Unde
   const now = Date.now()
   const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString()
 
-  const [documentsRes, profileRes, confirmRes, modulesRes, usageRes, cacheRes] = await Promise.all([
-    supabase
-      .from('about_me_documents')
-      .select('source_type, word_count, created_at')
-      .eq('user_id', userId),
-    supabase.from('about_me_profiles').select('*').eq('user_id', userId).maybeSingle(),
-    supabase
-      .from('about_me_confirmations')
-      .select('id, aligned, created_at')
-      .eq('user_id', userId)
-      .eq('aligned', true),
-    supabase
-      .from('installed_modules')
-      .select('module_id')
-      .eq('user_id', userId)
-      .eq('is_active', true),
-    supabase
-      .from('ai_usage_logs')
-      .select('created_at')
-      .eq('user_id', userId)
-      .eq('module', 'chat')
-      .gte('created_at', thirtyDaysAgo)
-      .order('created_at', { ascending: false })
-      .limit(200),
-    supabase
-      .from('user_context_cache')
-      .select('module_context_json, last_full_refresh_at, updated_at')
-      .eq('user_id', userId)
-      .maybeSingle(),
-  ])
+  const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString()
+  const [documentsRes, profileRes, confirmRes, modulesRes, usageRes, cacheRes, dashboardRes] =
+    await Promise.all([
+      supabase
+        .from('about_me_documents')
+        .select('source_type, word_count, created_at')
+        .eq('user_id', userId),
+      supabase.from('about_me_profiles').select('*').eq('user_id', userId).maybeSingle(),
+      supabase
+        .from('about_me_confirmations')
+        .select('id, aligned, created_at')
+        .eq('user_id', userId)
+        .eq('aligned', true),
+      supabase
+        .from('installed_modules')
+        .select('module_id')
+        .eq('user_id', userId)
+        .eq('is_active', true),
+      supabase
+        .from('ai_usage_logs')
+        .select('created_at')
+        .eq('user_id', userId)
+        .eq('module', 'chat')
+        .gte('created_at', thirtyDaysAgo)
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase
+        .from('user_context_cache')
+        .select('module_context_json, last_full_refresh_at, updated_at')
+        .eq('user_id', userId)
+        .maybeSingle(),
+      Promise.all([
+        supabase.from('goals').select('id, status').eq('user_id', userId),
+        supabase.from('projects').select('id, is_completed').eq('user_id', userId),
+        supabase
+          .from('tasks')
+          .select('id, status, updated_at')
+          .eq('user_id', userId)
+          .eq('status', 'completed')
+          .gte('updated_at', sevenDaysAgo),
+        supabase
+          .from('daily_habit_completions')
+          .select('id, completed_at')
+          .eq('user_id', userId)
+          .gte('completed_at', sevenDaysAgo),
+      ]),
+    ])
 
   const documents = documentsRes.error ? [] : (documentsRes.data ?? [])
   const profile = (profileRes.error ? null : profileRes.data) as Record<string, unknown> | null
@@ -78,6 +95,24 @@ export async function collectAndScoreUnderstanding(userId: string): Promise<Unde
   const modules = modulesRes.error ? [] : (modulesRes.data ?? [])
   const usage = usageRes.error ? [] : (usageRes.data ?? [])
   const cache = (cacheRes.error ? null : cacheRes.data) as Record<string, unknown> | null
+  const [goalsRes, projectsRes, tasksRes, habitsRes] = dashboardRes
+  const activeGoals = (goalsRes.error ? [] : (goalsRes.data ?? [])).filter(
+    (g) => (g as { status?: string }).status !== 'completed'
+  ).length
+  const activeProjects = (projectsRes.error ? [] : (projectsRes.data ?? [])).filter(
+    (p) => !(p as { is_completed?: boolean }).is_completed
+  ).length
+  const completedTasks = tasksRes.error ? 0 : (tasksRes.data ?? []).length
+  const habitDays = new Set(
+    (habitsRes.error ? [] : (habitsRes.data ?? [])).map((row) => {
+      const stamp =
+        (row as { completed_at?: string; created_at?: string }).completed_at ||
+        (row as { created_at?: string }).created_at ||
+        ''
+      return stamp.slice(0, 10)
+    })
+  ).size
+  const dashboardActivity = activeGoals + activeProjects + completedTasks + habitDays
 
   const moduleContext = Array.isArray(cache?.module_context_json)
     ? (cache?.module_context_json as Array<{ hasData?: boolean }>)
@@ -118,6 +153,7 @@ export async function collectAndScoreUnderstanding(userId: string): Promise<Unde
     attributeCount: attributes.length,
     personalityConfidence: storedConfidence,
     modulesWithData,
+    dashboardActivity,
     advisorTurns: usage.length,
     recentAdvisorDays: uniqueDayCount(usage.map((u) => u.created_at as string)),
     daysSinceLastActivity: daysSince,

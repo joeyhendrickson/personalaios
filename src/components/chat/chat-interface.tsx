@@ -27,6 +27,8 @@ import {
   type OpenAdvisorDetail,
 } from '@/lib/voice/advisor-events'
 import { AdvisorEvidencePanel } from '@/components/chat/advisor-evidence-panel'
+import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
+import { useUnderstanding } from '@/components/about-me/use-understanding'
 import { decodeAdvisorEvidenceHeader } from '@/lib/advisor/evidence'
 import type { AdvisorEvidence } from '@/types/advisor-evidence'
 import {
@@ -136,6 +138,7 @@ export function ChatInterface({
   pendingOpenRef,
 }: ChatInterfaceProps) {
   const { language, t } = useLanguage()
+  const understanding = useUnderstanding()
   const pathname = usePathname()
   const { wakeWordEnabled } = useChatContext()
   void onTaskCompleted
@@ -1795,6 +1798,8 @@ export function ChatInterface({
           </Button>
         </div>
       </div>
+
+      {understanding && <UnderstandingMeter understanding={understanding} variant="chat" />}
 
       {showSessions && (
         <div className="border-b bg-gray-50 max-h-56 overflow-y-auto">
