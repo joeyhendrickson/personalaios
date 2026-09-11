@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, FileText, Loader2, Plus, Sparkles, Trash2, Upload, User } from 'lucide-react'
+import { ArrowLeft, FileText, Loader2, Plus, Sparkles, Trash2, Upload } from 'lucide-react'
 import {
   ABOUT_ME_SOURCE_LABELS,
   ABOUT_ME_SOURCE_TYPES,
   type AboutMeSourceType,
 } from '@/lib/about-me/constants'
+import { AboutMeCrest, AboutMePanel } from '@/components/about-me/gold-ornament'
 import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
 import type { UnderstandingSnapshot } from '@/lib/about-me/understanding'
 import { LIFESTACKS_NORTH_STAR_USER } from '@/lib/product/north-star'
@@ -199,35 +200,61 @@ export default function AboutMeModulePage() {
             : 'not found in your files'
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50">
-      <div className="bg-white/80 backdrop-blur-sm border-b border-gray-200">
-        <div className="container mx-auto px-6 py-6">
-          <div className="flex items-center gap-4">
-            <Link href="/modules">
-              <button className="inline-flex items-center gap-2 text-sm px-3 py-2 rounded-md hover:bg-gray-100">
-                <ArrowLeft className="h-4 w-4" />
-                Stacks
-              </button>
+    <div className="about-me-stage">
+      <header className="border-b border-[rgba(212,175,55,0.28)] bg-black/40 backdrop-blur-md">
+        <div className="container mx-auto max-w-5xl px-5 py-6 sm:px-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+            <Link href="/modules" className="about-me-btn-ghost w-fit">
+              <ArrowLeft className="h-4 w-4" />
+              Stacks
             </Link>
-            <div>
-              <h1 className="text-2xl font-bold text-black flex items-center gap-3">
-                <User className="h-6 w-6 text-blue-600" />
-                About Me
-              </h1>
-              <p className="text-sm text-gray-600">
-                Upload writings, blogs, resumes, website copy, or Facebook exports so the Advisor
-                can understand you more holistically.
-              </p>
+            <div className="flex items-center gap-4 min-w-0">
+              <AboutMeCrest className="h-16 w-16 shrink-0 drop-shadow-[0_0_18px_rgba(224,188,85,0.28)]" />
+              <div className="min-w-0">
+                <p className="about-me-kicker">Life archive</p>
+                <h1 className="about-me-display about-me-gold-text text-3xl font-semibold sm:text-4xl">
+                  About Me
+                </h1>
+                <p className="mt-1 max-w-xl text-sm text-[#d8c896]">
+                  A private folio of writings, resumes, and life notes so the Advisor can coach the
+                  real you — not this week’s task list.
+                </p>
+              </div>
             </div>
           </div>
+          <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              ['Files', String(documents.length)],
+              ['Words', totalWords.toLocaleString()],
+              [
+                'Confidence',
+                typeof profile?.personality_confidence === 'number'
+                  ? `${Math.round(profile.personality_confidence * 100)}%`
+                  : '—',
+              ],
+              ['Matches', `${profile?.confirmed_interaction_count ?? 0}/10`],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="rounded-lg border border-[rgba(212,175,55,0.28)] bg-black/35 px-3 py-2"
+              >
+                <dt className="about-me-kicker">{label}</dt>
+                <dd className="about-me-display mt-1 text-xl text-[#f6e7a3]">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      </div>
+      </header>
 
-      <div className="container mx-auto px-6 py-8 space-y-6 max-w-4xl pb-36">
-        <div className="bg-white rounded-lg border border-gray-200 p-5">
-          <p className="text-sm text-gray-700">
+      <div className="container mx-auto max-w-5xl space-y-6 px-5 py-8 sm:px-6 pb-40">
+        <AboutMePanel featured>
+          <p className="about-me-kicker">Why this stack exists</p>
+          <p className="mt-2 text-sm leading-relaxed text-[#f4ead0]">
             About Me is your life archive — not a writing-style trainer. Use{' '}
-            <Link href="/modules/write-in-my-voice" className="text-blue-600 hover:underline">
+            <Link
+              href="/modules/write-in-my-voice"
+              className="text-[#f6e7a3] underline decoration-[#c9a227]/70 underline-offset-4 hover:text-white"
+            >
               Write In My Voice
             </Link>{' '}
             for tone. What you save here is stored in your account, indexed for the Advisor, and
@@ -235,28 +262,31 @@ export default function AboutMeModulePage() {
             {LIFESTACKS_NORTH_STAR_USER} This archive is a means to that, not a collection of
             labels.
           </p>
-          <p className="mt-3 text-xs text-gray-500">
-            {documents.length} file{documents.length === 1 ? '' : 's'} saved · {totalWords} words
-            indexed
-          </p>
-        </div>
+        </AboutMePanel>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4 text-sm">
+          <div
+            role="alert"
+            className="rounded-lg border border-rose-400/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-100"
+          >
             {error}
           </div>
         )}
         {success && (
-          <div className="bg-green-50 border border-green-200 text-green-800 rounded-lg p-4 text-sm">
+          <div
+            role="status"
+            className="rounded-lg border border-[rgba(212,175,55,0.45)] bg-[#1a160e] px-4 py-3 text-sm text-[#f6e7a3]"
+          >
             {success}
           </div>
         )}
 
-        <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
+        <AboutMePanel featured className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-semibold text-gray-900">Personality summary</h2>
-              <p className="mt-1 text-sm text-gray-600">
+              <p className="about-me-kicker">The reading</p>
+              <h2 className="about-me-display mt-1 text-2xl text-[#f6e7a3]">Personality summary</h2>
+              <p className="mt-1 max-w-xl text-sm text-[#d8c896]">
                 Generate a saved reading from your files — including a possible zodiac sign if a
                 birthdate or astrological sign appears.
               </p>
@@ -265,72 +295,70 @@ export default function AboutMeModulePage() {
               type="button"
               onClick={handleGeneratePersonality}
               disabled={generating || documents.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+              className="about-me-btn-gold"
             >
               {generating ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Sparkles className="h-4 w-4" />
               )}
-              {profile ? 'Regenerate personality summary' : 'Generate personality summary'}
+              {profile ? 'Regenerate reading' : 'Generate reading'}
             </button>
           </div>
 
           {profile ? (
-            <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-4 space-y-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-900">
-                <span className="font-medium bg-white border border-indigo-200 rounded-full px-2.5 py-0.5">
+            <div className="space-y-3 rounded-lg border border-[rgba(212,175,55,0.28)] bg-black/35 p-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#d8c896]">
+                <span className="about-me-chip">
                   {profile.zodiac_display
                     ? `${profile.zodiac_display} · ${zodiacLabel}`
                     : `Zodiac ${zodiacLabel}`}
                 </span>
-                <span className="text-indigo-700">
+                <span>
                   Saved {new Date(profile.last_generated_at).toLocaleString()} · based on{' '}
                   {profile.document_count} file{profile.document_count === 1 ? '' : 's'}
                 </span>
               </div>
               {profile.zodiac_notes && (
-                <p className="text-sm text-indigo-950">{profile.zodiac_notes}</p>
+                <p className="text-sm text-[#f4ead0]">{profile.zodiac_notes}</p>
               )}
-              <div className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">
+              <div className="whitespace-pre-wrap text-sm leading-relaxed text-[#f4ead0]">
                 {profile.personality_summary}
               </div>
               {profile.traits.length > 0 && (
                 <ul className="flex flex-wrap gap-2">
                   {profile.traits.map((trait) => (
-                    <li
-                      key={trait}
-                      className="text-xs font-medium text-indigo-900 bg-white border border-indigo-200 rounded-full px-2.5 py-1"
-                    >
+                    <li key={trait} className="about-me-chip">
                       {trait}
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-[#b7a56a]">
                 Zodiac notes use traditional / popular associations only when a sign can be read
                 from your documents. They are not a diagnosis.
               </p>
               {typeof profile.personality_confidence === 'number' && (
-                <p className="text-xs text-indigo-800">
+                <p className="text-xs text-[#f0d78c]">
                   Profile confidence: {Math.round(profile.personality_confidence * 100)}%. The
                   Advisor starts confirming this reading in chat at 90%.
                 </p>
               )}
             </div>
           ) : (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-[#d8c896]">
               {documents.length === 0
                 ? 'Save a file first, then generate a personality summary. The summary is stored so you do not have to recreate it.'
                 : 'No summary yet. Generate one from the files already saved to your account.'}
             </p>
           )}
-        </div>
+        </AboutMePanel>
 
         {profile && (profile.attributes?.length || 0) > 0 && (
-          <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
-            <h2 className="font-semibold text-gray-900">Attributes</h2>
-            <p className="text-sm text-gray-600">
+          <AboutMePanel className="space-y-3">
+            <p className="about-me-kicker">The pattern</p>
+            <h2 className="about-me-display text-2xl text-[#f6e7a3]">Attributes</h2>
+            <p className="text-sm text-[#d8c896]">
               Recurring patterns in your files, named so the Advisor can keep using the same
               personality assumptions.
             </p>
@@ -338,108 +366,105 @@ export default function AboutMeModulePage() {
               {profile.attributes!.map((attr) => (
                 <li
                   key={attr.name}
-                  className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2"
+                  className="rounded-lg border border-[rgba(212,175,55,0.22)] bg-black/30 px-3 py-2"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-gray-900 capitalize">
+                    <span className="text-sm font-medium capitalize text-[#f6e7a3]">
                       {attr.name}
                     </span>
-                    {attr.category && (
-                      <span className="text-xs text-gray-600 bg-white border border-gray-200 rounded-full px-2 py-0.5">
-                        {attr.category}
-                      </span>
-                    )}
+                    {attr.category && <span className="about-me-chip">{attr.category}</span>}
                     {typeof attr.confidence === 'number' && (
-                      <span className="text-xs text-gray-500">
+                      <span className="text-xs text-[#b7a56a]">
                         {Math.round(attr.confidence * 100)}%
                       </span>
                     )}
                   </div>
                   {attr.assumption && (
-                    <p className="mt-1 text-sm text-gray-800">{attr.assumption}</p>
+                    <p className="mt-1 text-sm text-[#f4ead0]">{attr.assumption}</p>
                   )}
-                  {attr.evidence && <p className="mt-1 text-xs text-gray-600">{attr.evidence}</p>}
+                  {attr.evidence && <p className="mt-1 text-xs text-[#b7a56a]">{attr.evidence}</p>}
                 </li>
               ))}
             </ul>
-          </div>
+          </AboutMePanel>
         )}
 
-        <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
-          <h2 className="font-semibold text-gray-900">Myers-Briggs and taste unlocks</h2>
-          <p className="text-sm text-gray-600">
+        <AboutMePanel className="space-y-3">
+          <p className="about-me-kicker">The unlock</p>
+          <h2 className="about-me-display text-2xl text-[#f6e7a3]">Myers-Briggs and taste</h2>
+          <p className="text-sm text-[#d8c896]">
             When the personality reading is at least 90% confident, the Advisor tests those
             assumptions in conversation. After 10 matching chats — and not before — About Me
             estimates a Myers-Briggs type plus 3 books, 3 movies, and 5 songs.
           </p>
-          <p className="text-sm text-gray-800">
+          <p className="text-sm text-[#f4ead0]">
             Matching conversations: {profile?.confirmed_interaction_count ?? 0} / 10
             {typeof profile?.personality_confidence === 'number'
               ? ` · profile ${Math.round(profile.personality_confidence * 100)}%`
               : ''}
           </p>
-          <div className="h-2 rounded-full bg-gray-200 overflow-hidden">
+          <div className="h-2 overflow-hidden rounded-full bg-black/60 ring-1 ring-[rgba(212,175,55,0.25)]">
             <div
-              className="h-full bg-amber-500"
+              className="h-full bg-gradient-to-r from-[#8a6a12] via-[#e0bc55] to-[#f6e7a3]"
               style={{
                 width: `${Math.min(100, ((profile?.confirmed_interaction_count ?? 0) / 10) * 100)}%`,
               }}
             />
           </div>
           {understanding?.myersBriggsUnlocked && profile?.myers_briggs ? (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-2">
-              <p className="text-lg font-semibold text-amber-950">{profile.myers_briggs}</p>
+            <div className="space-y-2 rounded-lg border border-[rgba(212,175,55,0.4)] bg-black/40 p-4">
+              <p className="about-me-display text-2xl about-me-gold-text">{profile.myers_briggs}</p>
               {profile.myers_briggs_rationale && (
-                <p className="text-sm text-amber-950">{profile.myers_briggs_rationale}</p>
+                <p className="text-sm text-[#f4ead0]">{profile.myers_briggs_rationale}</p>
               )}
-              <p className="text-xs text-amber-800">
+              <p className="text-xs text-[#b7a56a]">
                 An assumption after confirmed conversations — not a formal test.
               </p>
             </div>
           ) : (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-[#d8c896]">
               Myers-Briggs stays locked until the Advisor confirms 10 aligned conversations and the
               profile is high-confidence.
             </p>
           )}
           {understanding?.recommendationsUnlocked && profile?.recommendations ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+            <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-3">
               <div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-2">Books</h3>
+                <h3 className="about-me-kicker mb-2">Books</h3>
                 <ul className="space-y-2">
                   {(profile.recommendations.books ?? []).map((book) => (
-                    <li key={book.title} className="text-sm text-gray-800">
-                      <span className="font-medium">{book.title}</span>
+                    <li key={book.title} className="text-sm text-[#f4ead0]">
+                      <span className="font-medium text-[#f6e7a3]">{book.title}</span>
                       {book.author ? ` — ${book.author}` : ''}
                       {book.why ? (
-                        <span className="block text-xs text-gray-500">{book.why}</span>
+                        <span className="block text-xs text-[#b7a56a]">{book.why}</span>
                       ) : null}
                     </li>
                   ))}
                 </ul>
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-2">Movies</h3>
+                <h3 className="about-me-kicker mb-2">Movies</h3>
                 <ul className="space-y-2">
                   {(profile.recommendations.movies ?? []).map((movie) => (
-                    <li key={movie.title} className="text-sm text-gray-800">
-                      <span className="font-medium">{movie.title}</span>
+                    <li key={movie.title} className="text-sm text-[#f4ead0]">
+                      <span className="font-medium text-[#f6e7a3]">{movie.title}</span>
                       {movie.why ? (
-                        <span className="block text-xs text-gray-500">{movie.why}</span>
+                        <span className="block text-xs text-[#b7a56a]">{movie.why}</span>
                       ) : null}
                     </li>
                   ))}
                 </ul>
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-2">Songs</h3>
+                <h3 className="about-me-kicker mb-2">Songs</h3>
                 <ul className="space-y-2">
                   {(profile.recommendations.songs ?? []).map((song) => (
-                    <li key={`${song.title}-${song.artist}`} className="text-sm text-gray-800">
-                      <span className="font-medium">{song.title}</span>
+                    <li key={`${song.title}-${song.artist}`} className="text-sm text-[#f4ead0]">
+                      <span className="font-medium text-[#f6e7a3]">{song.title}</span>
                       {song.artist ? ` — ${song.artist}` : ''}
                       {song.why ? (
-                        <span className="block text-xs text-gray-500">{song.why}</span>
+                        <span className="block text-xs text-[#b7a56a]">{song.why}</span>
                       ) : null}
                     </li>
                   ))}
@@ -447,22 +472,26 @@ export default function AboutMeModulePage() {
               </div>
             </div>
           ) : (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-[#b7a56a]">
               Media picks unlock with Myers-Briggs after those 10 matching conversations and a
               sturdy archive.
             </p>
           )}
-        </div>
+        </AboutMePanel>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
-          <h2 className="font-semibold text-gray-900">Add to About Me</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <AboutMePanel className="space-y-4">
+          <p className="about-me-kicker">Add to the folio</p>
+          <h2 className="about-me-display text-2xl text-[#f6e7a3]">Save a life file</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <label className="text-sm font-medium text-gray-900">Source</label>
+              <label className="text-sm font-medium text-[#f6e7a3]" htmlFor="about-me-source">
+                Source
+              </label>
               <select
+                id="about-me-source"
                 value={sourceType}
                 onChange={(e) => setSourceType(e.target.value as AboutMeSourceType)}
-                className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                className="about-me-select mt-2"
               >
                 {ABOUT_ME_SOURCE_TYPES.map((type) => (
                   <option key={type} value={type}>
@@ -472,11 +501,14 @@ export default function AboutMeModulePage() {
               </select>
             </div>
             <div>
-              <label className="text-sm font-medium text-gray-900">Title (optional)</label>
+              <label className="text-sm font-medium text-[#f6e7a3]" htmlFor="about-me-title">
+                Title (optional)
+              </label>
               <input
+                id="about-me-title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                className="about-me-input mt-2"
                 placeholder="College essay, 2019 resume, About page…"
               />
             </div>
@@ -495,7 +527,7 @@ export default function AboutMeModulePage() {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              className="about-me-btn-gold"
             >
               {uploading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -504,18 +536,21 @@ export default function AboutMeModulePage() {
               )}
               Upload files
             </button>
-            <p className="text-xs text-gray-500 self-center">
+            <p className="self-center text-xs text-[#b7a56a]">
               .txt, .md, .json, .csv, or .html · 5 MB each
             </p>
           </div>
 
           <div>
-            <label className="text-sm font-medium text-gray-900">Or paste text</label>
+            <label className="text-sm font-medium text-[#f6e7a3]" htmlFor="about-me-paste">
+              Or paste text
+            </label>
             <textarea
+              id="about-me-paste"
               value={pasteText}
               onChange={(e) => setPasteText(e.target.value)}
               rows={6}
-              className="mt-2 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+              className="about-me-textarea mt-2"
               placeholder="Paste a blog post, bio, journal excerpt, or Facebook export text…"
             />
             <div className="mt-3 flex justify-end">
@@ -523,58 +558,62 @@ export default function AboutMeModulePage() {
                 type="button"
                 onClick={handlePasteSave}
                 disabled={uploading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+                className="about-me-btn-ghost"
               >
                 <Plus className="h-4 w-4" />
                 Save pasted text
               </button>
             </div>
           </div>
-        </div>
+        </AboutMePanel>
 
-        <div className="bg-white rounded-lg border border-gray-200 p-5">
-          <h2 className="font-semibold text-gray-900 mb-1">Uploaded files</h2>
-          <p className="text-sm text-gray-600 mb-4">
+        <AboutMePanel>
+          <p className="about-me-kicker">The folio</p>
+          <h2 className="about-me-display mt-1 text-2xl text-[#f6e7a3]">Uploaded files</h2>
+          <p className="mb-4 mt-1 text-sm text-[#d8c896]">
             Everything in this list is stored on your account. Leave the site and it will still be
             here.
           </p>
           {loading ? (
-            <p className="text-sm text-gray-600">Loading…</p>
+            <p className="text-sm text-[#d8c896]">Loading…</p>
           ) : documents.length === 0 ? (
-            <p className="text-sm text-gray-600">
-              No files saved yet. Add a few pieces of your life so the Advisor has more than this
-              week’s tasks to go on.
-            </p>
+            <div className="rounded-lg border border-dashed border-[rgba(212,175,55,0.35)] bg-black/25 px-4 py-8 text-center">
+              <FileText className="mx-auto h-8 w-8 text-[#e0bc55]" />
+              <p className="mt-3 text-sm text-[#d8c896]">
+                No files saved yet. Add a few pieces of your life so the Advisor has more than this
+                week’s tasks to go on.
+              </p>
+            </div>
           ) : (
             <ol className="space-y-3">
               {documents.map((doc, index) => (
                 <li
                   key={doc.id}
-                  className="flex items-start justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4"
+                  className="flex items-start justify-between gap-3 rounded-lg border border-[rgba(212,175,55,0.22)] bg-black/30 p-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-gray-500 w-5 shrink-0">
-                        {index + 1}.
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="about-me-display w-6 shrink-0 text-sm text-[#e0bc55]">
+                        {String(index + 1).padStart(2, '0')}
                       </span>
-                      <FileText className="h-4 w-4 text-blue-600 shrink-0" />
-                      <p className="font-medium text-sm text-gray-900">{displayTitle(doc)}</p>
-                      <span className="text-xs font-medium text-blue-800 bg-blue-100 px-2 py-0.5 rounded-full">
+                      <FileText className="h-4 w-4 shrink-0 text-[#e0bc55]" />
+                      <p className="text-sm font-medium text-[#f6e7a3]">{displayTitle(doc)}</p>
+                      <span className="about-me-chip">
                         {ABOUT_ME_SOURCE_LABELS[doc.source_type as AboutMeSourceType] ||
                           doc.source_type}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm text-gray-700">
-                      File: <span className="font-medium">{doc.file_name}</span>
+                    <p className="mt-1 text-sm text-[#d8c896]">
+                      File: <span className="font-medium text-[#f4ead0]">{doc.file_name}</span>
                     </p>
-                    <p className="mt-1 text-xs text-gray-500">
+                    <p className="mt-1 text-xs text-[#b7a56a]">
                       {doc.word_count} words · saved {new Date(doc.created_at).toLocaleString()}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleDelete(doc)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-red-200 bg-white text-xs font-medium text-red-700 hover:bg-red-50"
+                    className="inline-flex items-center gap-1 rounded-md border border-rose-400/35 bg-rose-950/40 px-2.5 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-900/60"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Delete
@@ -583,7 +622,7 @@ export default function AboutMeModulePage() {
               ))}
             </ol>
           )}
-        </div>
+        </AboutMePanel>
       </div>
 
       {understanding && <UnderstandingMeter understanding={understanding} />}

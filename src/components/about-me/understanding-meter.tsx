@@ -12,7 +12,13 @@ const LEVEL_MARKS = [
   { at: 90, label: 'Deep' },
 ]
 
-function barColor(level: string): string {
+function barColor(level: string, theme: 'light' | 'gold' = 'light'): string {
+  if (theme === 'gold') {
+    if (level === 'deep') return 'bg-gradient-to-r from-[#8a6a12] via-[#e0bc55] to-[#f6e7a3]'
+    if (level === 'advanced') return 'bg-gradient-to-r from-[#6e5610] to-[#e0bc55]'
+    if (level === 'basic') return 'bg-[#c9a227]'
+    return 'bg-[#8a6a12]'
+  }
   if (level === 'deep') return 'bg-emerald-600'
   if (level === 'advanced') return 'bg-indigo-600'
   if (level === 'basic') return 'bg-blue-500'
@@ -100,42 +106,45 @@ export function UnderstandingMeter({
   }
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-40 border-t border-indigo-200 bg-white/95 backdrop-blur-sm">
-      <div className="container mx-auto max-w-4xl px-6 py-3">
-        <div className="flex items-center justify-between gap-3 mb-1">
-          <p className="text-sm font-semibold text-gray-900">
+    <div className="about-me-meter fixed bottom-0 inset-x-0 z-40">
+      <div className="container mx-auto max-w-5xl px-5 py-3 sm:px-6">
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-[#f6e7a3]">
             Advisor understanding · {understanding.label} · {Math.round(understanding.score)}%
           </p>
           {understanding.weeklyStreak > 0 && (
-            <p className="text-xs text-indigo-700">{understanding.weeklyStreak}-week rhythm</p>
+            <p className="text-xs text-[#e0bc55]">{understanding.weeklyStreak}-week rhythm</p>
           )}
         </div>
         <div className="relative">
-          <div className="h-2.5 rounded-full bg-gray-200 overflow-hidden">
+          <div className="h-2.5 overflow-hidden rounded-full bg-black/70 ring-1 ring-[rgba(212,175,55,0.28)]">
             <div
-              className={`h-full rounded-full transition-all ${barColor(understanding.level)}`}
+              className={`h-full rounded-full transition-all ${barColor(understanding.level, 'gold')}`}
               style={{ width }}
             />
           </div>
           {LEVEL_MARKS.map((mark) => (
             <div
               key={mark.at}
-              className="absolute top-0 h-2.5 w-px bg-white/80"
+              className="absolute top-0 h-2.5 w-px bg-[#f6e7a3]/50"
               style={{ left: `${mark.at}%` }}
               title={`${mark.label} ${mark.at}%`}
             />
           ))}
         </div>
-        <div className="mt-1 flex justify-between text-[10px] text-gray-400">
+        <div className="mt-1 flex justify-between text-[10px] text-[#b7a56a]">
           <span>0</span>
           <span>50 basic</span>
           <span>75 advanced</span>
           <span>90 deep</span>
           <span>100</span>
         </div>
-        <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-gray-500">
+        <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-[#d8c896]">
           {Object.entries(understanding.breakdown).map(([key, value]) => (
-            <span key={key} className="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5">
+            <span
+              key={key}
+              className="rounded-full border border-[rgba(212,175,55,0.28)] bg-black/40 px-2 py-0.5"
+            >
               {key} {value}
             </span>
           ))}
@@ -146,14 +155,14 @@ export function UnderstandingMeter({
               <QuestLink
                 href={quest.href}
                 surface={quest.surface}
-                className="text-xs text-indigo-800 hover:underline text-left"
+                className="text-left text-xs text-[#f0d78c] hover:underline"
               >
                 {quest.title}
               </QuestLink>
             </li>
           ))}
         </ul>
-        <p className="mt-1 text-[11px] text-gray-400">
+        <p className="mt-1 text-[11px] text-[#b7a56a]">
           Harder near the top, 100% possible. Miss a couple of weeks and the tier drops.{' '}
           {LIFESTACKS_NORTH_STAR_USER}
         </p>
