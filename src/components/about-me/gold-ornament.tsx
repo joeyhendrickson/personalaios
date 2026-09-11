@@ -1,24 +1,28 @@
 import type { ReactNode } from 'react'
 
-export function GoldCorners({ className = '' }: { className?: string }) {
+function CornerMark({ className }: { className?: string }) {
   return (
     <svg
-      className={`pointer-events-none absolute inset-0 h-full w-full text-[#e0bc55] ${className}`}
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
+      className={`pointer-events-none absolute h-7 w-7 text-[#e0bc55] ${className ?? ''}`}
+      viewBox="0 0 28 28"
+      fill="none"
       aria-hidden
     >
-      <g fill="none" stroke="currentColor" strokeWidth="0.7" opacity="0.85">
-        <path d="M8 18 V8 H18" />
-        <path d="M82 8 H92 V18" />
-        <path d="M8 82 V92 H18" />
-        <path d="M82 92 H92 V82" />
-        <path d="M11 8 H16" opacity="0.55" />
-        <path d="M84 8 H89" opacity="0.55" />
-        <path d="M11 92 H16" opacity="0.55" />
-        <path d="M84 92 H89" opacity="0.55" />
-      </g>
+      <path d="M2 16 V3 H15" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M2 9 H9 M9 3 V9" stroke="currentColor" strokeWidth="0.7" opacity="0.7" />
+      <circle cx="3.2" cy="3.2" r="1.1" fill="currentColor" />
     </svg>
+  )
+}
+
+export function GoldCorners() {
+  return (
+    <>
+      <CornerMark className="left-2 top-2" />
+      <CornerMark className="right-2 top-2 rotate-90" />
+      <CornerMark className="right-2 bottom-2 rotate-180" />
+      <CornerMark className="left-2 bottom-2 -rotate-90" />
+    </>
   )
 }
 

@@ -201,7 +201,7 @@ export default function AboutMeModulePage() {
 
   return (
     <div className="about-me-stage">
-      <header className="border-b border-[rgba(212,175,55,0.28)] bg-black/40 backdrop-blur-md">
+      <header className="about-me-header border-b border-[rgba(212,175,55,0.28)] bg-black/40 backdrop-blur-md">
         <div className="container mx-auto max-w-5xl px-5 py-6 sm:px-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
             <Link href="/modules" className="about-me-btn-ghost w-fit">
