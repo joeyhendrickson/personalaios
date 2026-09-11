@@ -5,7 +5,10 @@ import { embedTexts } from '@/lib/ai/embeddings'
 import { deleteAdvisorVectorsByIds, upsertAdvisorVectors } from '@/lib/advisor-vector/client'
 import { isAdvisorRagEnabled, pineconeVectorId } from '@/lib/advisor-vector/config'
 import { requireAdvisorUserId } from '@/lib/advisor-vector/user-scope'
+import { ABOUT_ME_MODULE_ID, ABOUT_ME_PROFILE_CHUNK_ID, isAboutMeProfileChunkId } from './constants'
 import { buildAboutMeCorpusChunks } from './chunks'
+import { hashContent } from '@/lib/relationship-manager/mbox/mbox-embeddings'
+import type { AboutMePersonalityProfile } from './types'
 
 type LedgerRow = {
   chunk_id: string
@@ -47,7 +50,9 @@ export async function syncAboutMeCorpusToPinecone(input: {
     return !existing || existing.content_hash !== c.contentHash
   })
 
-  const toDelete = ledger.filter((r) => !nextChunkIds.has(r.chunk_id))
+  const toDelete = ledger.filter(
+    (r) => !nextChunkIds.has(r.chunk_id) && !isAboutMeProfileChunkId(r.chunk_id)
+  )
 
   if (toUpsert.length > 0) {
     const vectors = await embedTexts(toUpsert.map((c) => c.text))
@@ -123,4 +128,55 @@ export async function deleteAboutMeCorpusForDocument(
     .delete()
     .eq('user_id', scopedUserId)
     .eq('document_id', documentId)
+}
+
+export async function syncAboutMeProfileToPinecone(input: {
+  userId: string
+  profile: AboutMePersonalityProfile
+}): Promise<void> {
+  const scopedUserId = requireAdvisorUserId(input.userId)
+  if (!isAdvisorRagEnabled()) return
+
+  const supabase = createAdminClient()
+  const text = [
+    '[About Me · personality profile]',
+    input.profile.personality_summary,
+    input.profile.zodiac_notes,
+    input.profile.traits.length ? `Traits: ${input.profile.traits.join(', ')}` : '',
+    input.profile.zodiac_display
+      ? `Zodiac: ${input.profile.zodiac_display} (${input.profile.zodiac_source})`
+      : 'Zodiac: not determined from saved documents',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+  const values = (await embedTexts([text]))[0]
+  if (!values) return
+
+  const contentHash = hashContent(text)
+  await upsertAdvisorVectors(scopedUserId, [
+    {
+      chunk: {
+        chunkId: ABOUT_ME_PROFILE_CHUNK_ID,
+        text,
+        contentHash,
+        moduleId: ABOUT_ME_MODULE_ID,
+        sourceType: 'module_summary',
+        label: 'About Me personality summary',
+      },
+      values,
+    },
+  ])
+
+  await supabase.from('about_me_vector_ledger').upsert(
+    {
+      user_id: scopedUserId,
+      chunk_id: ABOUT_ME_PROFILE_CHUNK_ID,
+      content_hash: contentHash,
+      pinecone_id: pineconeVectorId(scopedUserId, ABOUT_ME_PROFILE_CHUNK_ID),
+      document_id: null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,chunk_id' }
+  )
 }

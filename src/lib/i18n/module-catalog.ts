@@ -331,12 +331,12 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
     en: {
       title: 'About Me',
       description:
-        'Upload writings, blogs, resumes, website copy, and social exports so the Advisor can understand who you are.',
+        'Upload writings, blogs, resumes, website copy, and social exports. They stay saved, and you can generate a personality summary — including zodiac if a birthdate or sign appears.',
       features: [
-        'Life archive upload',
-        'Paste personal writing',
-        'Facebook export import',
-        'Resume and bio context',
+        'Saved life archive',
+        'Upload list that persists',
+        'Personality summary',
+        'Zodiac from birthdate or sign',
         'Advisor personality RAG',
         'Delete anytime',
       ],
@@ -344,12 +344,12 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
     es: {
       title: 'Sobre Mí',
       description:
-        'Sube escritos, blogs, currículums, texto de tu web y exportaciones sociales para que el Asesor te conozca mejor.',
+        'Sube escritos, blogs, currículums, texto de tu web y exportaciones sociales. Se guardan, y puedes generar un resumen de personalidad — incluido el zodiaco si aparece una fecha de nacimiento o signo.',
       features: [
-        'Archivo de vida',
-        'Pegar escritura personal',
-        'Importar exportación de Facebook',
-        'Contexto de currículum y bio',
+        'Archivo de vida guardado',
+        'Lista de archivos persistente',
+        'Resumen de personalidad',
+        'Zodiaco desde fecha o signo',
         'RAG de personalidad para el Asesor',
         'Eliminar en cualquier momento',
       ],

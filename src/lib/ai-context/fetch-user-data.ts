@@ -262,6 +262,8 @@ const TABLE_ORDER_COLUMNS: Record<string, string[]> = {
   sobriety_daily_logs: ['log_date', 'created_at'],
   sobriety_decision_logs: ['drink_date', 'created_at'],
   sobriety_influence_places: ['last_seen_date', 'updated_at', 'created_at'],
+  about_me_profiles: ['last_generated_at', 'updated_at', 'created_at'],
+  about_me_documents: ['created_at'],
 }
 
 async function fetchModuleTableRows(

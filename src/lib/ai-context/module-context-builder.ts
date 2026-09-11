@@ -461,15 +461,19 @@ function extractGratitude(moduleId: string, data: Record<string, unknown[]>): Mo
 function extractAboutMe(moduleId: string, data: Record<string, unknown[]>): ModuleContextSummary {
   const summary = emptySummary(moduleId)
   const documents = pickRows(data, 'about_me_documents')
+  const profiles = pickRows(data, 'about_me_profiles')
+  const profile = profiles[0] as Record<string, unknown> | undefined
 
-  summary.recordCount = documents.length
-  if (!documents.length) return summary
+  summary.recordCount = documents.length + (profile ? 1 : 0)
+  if (!documents.length && !profile) return summary
   summary.hasData = true
 
   const totalWords = documents.reduce((sum, row) => sum + (Number(row.word_count) || 0), 0)
-  summary.objectiveFacts.push(
-    `${documents.length} About Me document${documents.length === 1 ? '' : 's'} indexed (${totalWords} words)`
-  )
+  if (documents.length) {
+    summary.objectiveFacts.push(
+      `${documents.length} About Me document${documents.length === 1 ? '' : 's'} indexed (${totalWords} words)`
+    )
+  }
 
   const bySource = new Map<string, number>()
   for (const row of documents) {
@@ -487,6 +491,17 @@ function extractAboutMe(moduleId: string, data: Record<string, unknown[]>): Modu
     summary.subjectiveNotes.push(
       `Latest: ${str(latest.title || latest.file_name, 80)} (${str(latest.source_type, 24)})`
     )
+  }
+
+  if (profile?.personality_summary) {
+    summary.subjectiveNotes.push(str(profile.personality_summary, 500))
+  }
+  if (typeof profile?.zodiac_display === 'string' && profile.zodiac_display) {
+    summary.objectiveFacts.push(
+      `Astrological sign from About Me documents: ${str(profile.zodiac_display, 24)} (${str(profile.zodiac_source || 'unknown', 24)})`
+    )
+  } else if (profile) {
+    summary.objectiveFacts.push('No birthdate or astrological sign found in About Me documents')
   }
 
   return summary

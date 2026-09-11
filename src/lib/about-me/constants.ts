@@ -33,3 +33,11 @@ export const ABOUT_ME_CHUNK_SIZE = 1200
 export function aboutMeDocumentChunkId(documentId: string, chunkIndex: number): string {
   return `${ABOUT_ME_CORPUS_PREFIX}:doc:${documentId}:chunk:${chunkIndex}`
 }
+
+export const ABOUT_ME_PROFILE_CHUNK_ID = `${ABOUT_ME_MODULE_ID}:profile:personality`
+
+export function isAboutMeProfileChunkId(chunkId: string): boolean {
+  return (
+    chunkId === ABOUT_ME_PROFILE_CHUNK_ID || chunkId.startsWith(`${ABOUT_ME_MODULE_ID}:profile:`)
+  )
+}

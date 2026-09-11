@@ -13,6 +13,13 @@ import {
   parseUploadedSampleContent,
 } from '@/lib/about-me/parse'
 import { deleteAboutMeCorpusForDocument, syncAboutMeCorpusToPinecone } from '@/lib/about-me/sync'
+import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
+
+function scheduleContextRefresh(userId: string) {
+  void refreshUserContextCache(userId).catch((err) =>
+    console.error('[about-me/documents] context cache refresh failed', err)
+  )
+}
 
 async function requireUser() {
   const supabase = await createClient()
@@ -156,6 +163,7 @@ export async function POST(request: NextRequest) {
     }
 
     await resyncCorpus(supabase, user.id)
+    scheduleContextRefresh(user.id)
 
     return NextResponse.json({ document })
   } catch (error) {
@@ -187,6 +195,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     await resyncCorpus(supabase, user.id)
+    scheduleContextRefresh(user.id)
 
     return NextResponse.json({ success: true })
   } catch (error) {

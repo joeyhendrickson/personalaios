@@ -55,6 +55,30 @@ describe('buildModuleSummaryForModule about-me', () => {
     expect(summary.recentHighlights.some((h) => h.includes('writing: 1'))).toBe(true)
     expect(summary.subjectiveNotes[0]).toContain('College essay')
   })
+
+  it('includes a stored personality and zodiac profile', () => {
+    const summary = buildModuleSummaryForModule('about-me', {
+      about_me_documents: [
+        {
+          title: 'Bio',
+          file_name: 'bio.txt',
+          source_type: 'resume',
+          word_count: 120,
+        },
+      ],
+      about_me_profiles: [
+        {
+          personality_summary: 'You are steady and long-game oriented.',
+          zodiac_display: 'Capricorn',
+          zodiac_source: 'birthdate',
+        },
+      ],
+    })
+
+    expect(summary.hasData).toBe(true)
+    expect(summary.objectiveFacts.some((fact) => fact.includes('Capricorn'))).toBe(true)
+    expect(summary.subjectiveNotes.some((note) => note.includes('long-game'))).toBe(true)
+  })
 })
 
 describe('buildModuleSummaryForModule sobriety-tracker', () => {

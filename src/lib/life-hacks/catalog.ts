@@ -109,8 +109,9 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
     title: 'About Me',
     category: 'Wellness',
     description:
-      'Upload writings, blogs, resumes, website copy, and social exports so the Advisor can understand who you are.',
-    coachHint: 'For personal history, biography, personality context, and life archive',
+      'Upload writings, blogs, resumes, website copy, and social exports. They stay saved, and you can generate a personality summary — including zodiac if a birthdate or sign appears.',
+    coachHint:
+      'For personal history, biography, personality context, zodiac clues, and life archive',
   },
   {
     id: 'write-in-my-voice',

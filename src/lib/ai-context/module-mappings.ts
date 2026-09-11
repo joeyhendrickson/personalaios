@@ -61,7 +61,7 @@ export const MODULE_TABLE_MAPPINGS: Record<string, string[]> = {
     'write_in_my_voice_profiles',
     'write_in_my_voice_drafts',
   ],
-  'about-me': ['about_me_documents'],
+  'about-me': ['about_me_documents', 'about_me_profiles'],
   'sobriety-tracker': [
     'sobriety_daily_logs',
     'sobriety_decision_logs',

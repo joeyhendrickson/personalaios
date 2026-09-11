@@ -151,6 +151,12 @@ const TOPIC_KEYWORDS: Record<string, string[]> = {
     'my bio',
     'biography',
     'holistically',
+    'zodiac',
+    'astrology',
+    'astrological',
+    'star sign',
+    'sun sign',
+    'my sign',
   ],
 }
 

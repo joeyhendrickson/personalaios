@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, FileText, Loader2, Plus, Trash2, Upload, User } from 'lucide-react'
+import { ArrowLeft, FileText, Loader2, Plus, Sparkles, Trash2, Upload, User } from 'lucide-react'
 import {
   ABOUT_ME_SOURCE_LABELS,
   ABOUT_ME_SOURCE_TYPES,
@@ -18,28 +18,62 @@ type DocumentRow = {
   created_at: string
 }
 
+type PersonalityProfile = {
+  personality_summary: string
+  traits: string[]
+  zodiac_sign: string | null
+  zodiac_display: string | null
+  zodiac_source: string
+  zodiac_notes: string
+  birthdate_iso: string | null
+  document_count: number
+  total_words: number
+  last_generated_at: string
+}
+
+function displayTitle(doc: DocumentRow): string {
+  const title = doc.title?.trim()
+  if (title && title !== doc.file_name) return title
+  return doc.file_name
+}
+
 export default function AboutMeModulePage() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(true)
   const [documents, setDocuments] = useState<DocumentRow[]>([])
   const [totalWords, setTotalWords] = useState(0)
+  const [profile, setProfile] = useState<PersonalityProfile | null>(null)
   const [sourceType, setSourceType] = useState<AboutMeSourceType>('writing')
   const [title, setTitle] = useState('')
   const [pasteText, setPasteText] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/about-me/documents', { cache: 'no-store' })
-      const json = await res.json()
-      if (res.ok) {
-        setDocuments(json.documents ?? [])
-        setTotalWords(json.totalWords ?? 0)
+      const [docsRes, profileRes] = await Promise.all([
+        fetch('/api/about-me/documents', { cache: 'no-store' }),
+        fetch('/api/about-me/profile', { cache: 'no-store' }),
+      ])
+      const docsJson = await docsRes.json()
+      if (!docsRes.ok) {
+        setError(docsJson?.error || 'Could not load your saved About Me files.')
+        setDocuments([])
+        setTotalWords(0)
+      } else {
+        setDocuments(docsJson.documents ?? [])
+        setTotalWords(docsJson.totalWords ?? 0)
+      }
+
+      if (profileRes.ok) {
+        const profileJson = await profileRes.json()
+        setProfile(profileJson.profile ?? null)
       }
     } catch (e) {
-      console.error('Failed to load About Me documents', e)
+      console.error('Failed to load About Me data', e)
+      setError('Could not load your saved About Me files.')
     } finally {
       setLoading(false)
     }
@@ -65,7 +99,7 @@ export default function AboutMeModulePage() {
         if (!res.ok) throw new Error(json?.error || `Could not upload ${file.name}`)
       }
       setTitle('')
-      setSuccess('Saved to About Me. The Advisor can use this the next time you chat.')
+      setSuccess('Saved to your account. This file will still be here when you come back.')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed')
@@ -97,7 +131,7 @@ export default function AboutMeModulePage() {
       if (!res.ok) throw new Error(json?.error || 'Could not save notes')
       setPasteText('')
       setTitle('')
-      setSuccess('Saved to About Me. The Advisor can use this the next time you chat.')
+      setSuccess('Saved to your account. These notes will still be here when you come back.')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed')
@@ -107,10 +141,38 @@ export default function AboutMeModulePage() {
   }
 
   const handleDelete = async (doc: DocumentRow) => {
-    if (!confirm(`Remove “${doc.title || doc.file_name}” from About Me?`)) return
+    if (!confirm(`Remove “${displayTitle(doc)}” from About Me?`)) return
     const res = await fetch(`/api/about-me/documents?id=${doc.id}`, { method: 'DELETE' })
     if (res.ok) await load()
   }
+
+  const handleGeneratePersonality = async () => {
+    setGenerating(true)
+    setError(null)
+    setSuccess(null)
+    try {
+      const res = await fetch('/api/about-me/profile', { method: 'POST' })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json?.error || 'Could not generate personality summary')
+      setProfile(json.profile ?? null)
+      setSuccess('Personality summary saved. It will still be here when you come back.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Personality summary failed')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const zodiacLabel =
+    profile?.zodiac_source === 'birthdate'
+      ? 'from a birthdate in your files'
+      : profile?.zodiac_source === 'explicit_mention'
+        ? 'named in your files'
+        : profile?.zodiac_source === 'both'
+          ? 'named and matched to a birthdate'
+          : profile?.zodiac_source === 'conflict'
+            ? 'conflicting clues — no single sign assumed'
+            : 'not found in your files'
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50">
@@ -144,11 +206,11 @@ export default function AboutMeModulePage() {
             <Link href="/modules/write-in-my-voice" className="text-blue-600 hover:underline">
               Write In My Voice
             </Link>{' '}
-            for tone. What you save here is retrieved when the Advisor answers questions about who
-            you are, your history, or what matters to you. You can delete anything at any time.
+            for tone. What you save here is stored in your account, indexed for the Advisor, and
+            still here when you leave and come back. You do not need to reupload it.
           </p>
           <p className="mt-3 text-xs text-gray-500">
-            {documents.length} document{documents.length === 1 ? '' : 's'} · {totalWords} words
+            {documents.length} file{documents.length === 1 ? '' : 's'} saved · {totalWords} words
             indexed
           </p>
         </div>
@@ -163,6 +225,75 @@ export default function AboutMeModulePage() {
             {success}
           </div>
         )}
+
+        <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-gray-900">Personality summary</h2>
+              <p className="mt-1 text-sm text-gray-600">
+                Generate a saved reading from your files — including a possible zodiac sign if a
+                birthdate or astrological sign appears.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleGeneratePersonality}
+              disabled={generating || documents.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {generating ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4" />
+              )}
+              {profile ? 'Regenerate personality summary' : 'Generate personality summary'}
+            </button>
+          </div>
+
+          {profile ? (
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-900">
+                <span className="font-medium bg-white border border-indigo-200 rounded-full px-2.5 py-0.5">
+                  {profile.zodiac_display
+                    ? `${profile.zodiac_display} · ${zodiacLabel}`
+                    : `Zodiac ${zodiacLabel}`}
+                </span>
+                <span className="text-indigo-700">
+                  Saved {new Date(profile.last_generated_at).toLocaleString()} · based on{' '}
+                  {profile.document_count} file{profile.document_count === 1 ? '' : 's'}
+                </span>
+              </div>
+              {profile.zodiac_notes && (
+                <p className="text-sm text-indigo-950">{profile.zodiac_notes}</p>
+              )}
+              <div className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">
+                {profile.personality_summary}
+              </div>
+              {profile.traits.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {profile.traits.map((trait) => (
+                    <li
+                      key={trait}
+                      className="text-xs font-medium text-indigo-900 bg-white border border-indigo-200 rounded-full px-2.5 py-1"
+                    >
+                      {trait}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-xs text-gray-500">
+                Zodiac notes use traditional / popular associations only when a sign can be read
+                from your documents. They are not a diagnosis.
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-gray-600">
+              {documents.length === 0
+                ? 'Save a file first, then generate a personality summary. The summary is stored so you do not have to recreate it.'
+                : 'No summary yet. Generate one from the files already saved to your account.'}
+            </p>
+          )}
+        </div>
 
         <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-4">
           <h2 className="font-semibold text-gray-900">Add to About Me</h2>
@@ -243,34 +374,42 @@ export default function AboutMeModulePage() {
         </div>
 
         <div className="bg-white rounded-lg border border-gray-200 p-5">
-          <h2 className="font-semibold text-gray-900 mb-4">Your About Me archive</h2>
+          <h2 className="font-semibold text-gray-900 mb-1">Uploaded files</h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Everything in this list is stored on your account. Leave the site and it will still be
+            here.
+          </p>
           {loading ? (
             <p className="text-sm text-gray-600">Loading…</p>
           ) : documents.length === 0 ? (
             <p className="text-sm text-gray-600">
-              Nothing saved yet. Add a few pieces of your life so the Advisor has more than this
+              No files saved yet. Add a few pieces of your life so the Advisor has more than this
               week’s tasks to go on.
             </p>
           ) : (
-            <ul className="space-y-3">
-              {documents.map((doc) => (
+            <ol className="space-y-3">
+              {documents.map((doc, index) => (
                 <li
                   key={doc.id}
                   className="flex items-start justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 p-4"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <FileText className="h-4 w-4 text-blue-600" />
-                      <p className="font-medium text-sm text-gray-900">
-                        {doc.title || doc.file_name}
-                      </p>
+                      <span className="text-xs font-semibold text-gray-500 w-5 shrink-0">
+                        {index + 1}.
+                      </span>
+                      <FileText className="h-4 w-4 text-blue-600 shrink-0" />
+                      <p className="font-medium text-sm text-gray-900">{displayTitle(doc)}</p>
                       <span className="text-xs font-medium text-blue-800 bg-blue-100 px-2 py-0.5 rounded-full">
                         {ABOUT_ME_SOURCE_LABELS[doc.source_type as AboutMeSourceType] ||
                           doc.source_type}
                       </span>
                     </div>
+                    <p className="mt-1 text-sm text-gray-700">
+                      File: <span className="font-medium">{doc.file_name}</span>
+                    </p>
                     <p className="mt-1 text-xs text-gray-500">
-                      {doc.word_count} words · {new Date(doc.created_at).toLocaleString()}
+                      {doc.word_count} words · saved {new Date(doc.created_at).toLocaleString()}
                     </p>
                   </div>
                   <button
@@ -283,7 +422,7 @@ export default function AboutMeModulePage() {
                   </button>
                 </li>
               ))}
-            </ul>
+            </ol>
           )}
         </div>
       </div>
