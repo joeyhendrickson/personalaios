@@ -23,6 +23,7 @@ type PersonalityAttribute = {
   category?: string
   evidence?: string
   confidence?: number
+  assumption?: string
 }
 
 type PersonalityProfile = {
@@ -340,7 +341,8 @@ export default function AboutMeModulePage() {
           <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
             <h2 className="font-semibold text-gray-900">Attributes</h2>
             <p className="text-sm text-gray-600">
-              Patterns from your saved files, used as a heuristic lens on your personality.
+              Recurring patterns in your files, named so the Advisor can keep using the same
+              personality assumptions.
             </p>
             <ul className="space-y-2">
               {profile.attributes!.map((attr) => (
@@ -363,6 +365,9 @@ export default function AboutMeModulePage() {
                       </span>
                     )}
                   </div>
+                  {attr.assumption && (
+                    <p className="mt-1 text-sm text-gray-800">{attr.assumption}</p>
+                  )}
                   {attr.evidence && <p className="mt-1 text-xs text-gray-600">{attr.evidence}</p>}
                 </li>
               ))}

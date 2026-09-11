@@ -506,7 +506,19 @@ function extractAboutMe(moduleId: string, data: Record<string, unknown[]>): Modu
     .filter(Boolean)
     .slice(0, 8)
   if (attributeNames.length) {
-    summary.recentHighlights.push(`Personality attributes: ${attributeNames.join(', ')}`)
+    const assumptionLine = attributes
+      .map((item) => {
+        if (!item || typeof item !== 'object') return ''
+        const row = item as { name?: unknown; assumption?: unknown }
+        if (typeof row.name !== 'string') return ''
+        return typeof row.assumption === 'string' ? `${row.name}: ${row.assumption}` : row.name
+      })
+      .filter(Boolean)
+      .slice(0, 6)
+      .join(' | ')
+    summary.recentHighlights.push(
+      `Personality attributes: ${assumptionLine || attributeNames.join(', ')}`
+    )
   }
   const confidence =
     typeof profile?.personality_confidence === 'number' ? Number(profile.personality_confidence) : 0

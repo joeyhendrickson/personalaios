@@ -3,6 +3,8 @@ export type AboutMeAttribute = {
   category: string
   evidence: string
   confidence: number
+  /** How this attribute should color personality assumptions */
+  assumption?: string
 }
 
 export const ATTRIBUTE_CATEGORIES = [
@@ -83,7 +85,14 @@ export function sanitizeAttributes(raw: unknown): AboutMeAttribute[] {
       typeof row.confidence === 'number' && Number.isFinite(row.confidence)
         ? Math.min(1, Math.max(0, row.confidence))
         : 0.55
-    out.push({ name, category, evidence, confidence })
+    const assumption = typeof row.assumption === 'string' ? row.assumption.trim().slice(0, 220) : ''
+    out.push({
+      name,
+      category,
+      evidence,
+      confidence,
+      ...(assumption ? { assumption } : {}),
+    })
     if (out.length >= 10) break
   }
   return out

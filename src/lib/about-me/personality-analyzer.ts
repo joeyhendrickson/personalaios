@@ -5,6 +5,11 @@ import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 import { estimatePersonalityConfidence, sanitizeAttributes } from './attributes'
 import { ABOUT_ME_MODULE_ID } from './constants'
+import {
+  extractHeuristicAttributes,
+  formatAttributeAssumptions,
+  mergePersonalityAttributes,
+} from './heuristic-attributes'
 import type { AboutMePersonalityProfile } from './types'
 import {
   ZODIAC_TRAITS,
@@ -46,15 +51,24 @@ export function buildDeterministicPersonalityProfile(
     .join('\n')
 
   const zodiacNotes = describeZodiac(zodiac)
-  const traits = zodiac.sign ? [...ZODIAC_TRAITS[zodiac.sign].traits] : []
-  const attributes = traits.slice(0, 4).map((name) => ({
-    name,
-    category: zodiac.sign ? ('astrology' as const) : ('identity' as const),
-    evidence: zodiac.sign
-      ? `Traditional ${zodiac.displayName} association, held lightly until documents confirm it.`
-      : 'Inferred from the saved archive.',
-    confidence: zodiac.sign ? 0.42 : 0.3,
-  }))
+  const attributes = extractHeuristicAttributes(documents)
+  if (zodiac.sign) {
+    const already = new Set(attributes.map((a) => a.name))
+    for (const name of ZODIAC_TRAITS[zodiac.sign].traits.slice(0, 2)) {
+      if (already.has(name)) continue
+      attributes.push({
+        name,
+        category: 'astrology',
+        evidence: `Traditional ${zodiac.displayName} association — held lightly unless the files also show it.`,
+        confidence: 0.4,
+        assumption: `Popular ${zodiac.displayName} color: ${name}. Use only where the documents agree.`,
+      })
+    }
+  }
+  const traits = [
+    ...attributes.map((a) => a.name),
+    ...(zodiac.sign ? ZODIAC_TRAITS[zodiac.sign].traits : []),
+  ].filter((name, i, all) => all.indexOf(name) === i)
   const sourceTypes = new Set(documents.map((d) => d.source_type)).size
   const totalWords = documents.reduce(
     (sum, d) => sum + (d.content_text?.split(/\s+/).filter(Boolean).length ?? 0),
@@ -80,6 +94,13 @@ export function buildDeterministicPersonalityProfile(
   } else {
     summaryParts.push(
       'Without a birthdate or named sign, this summary stays with the life details in your files rather than astrology.'
+    )
+  }
+
+  const assumptionBlock = formatAttributeAssumptions(attributes)
+  if (assumptionBlock) {
+    summaryParts.push(
+      `Working attributes from patterns in your files (these name the personality assumptions):\n${assumptionBlock}`
     )
   }
 
@@ -143,10 +164,11 @@ Return JSON with this exact shape:
   "traits": ["4-8 short trait phrases grounded in the documents"],
   "attributes": [
     {
-      "name": "short lowercase attribute like steadfast",
+      "name": "prefer a name from the heuristic list when it fits",
       "category": "drive|relating|thinking|values|energy|communication|identity",
-      "evidence": "short quote or pattern from the documents",
-      "confidence": 0.0
+      "evidence": "short quote or repeating pattern from the documents",
+      "confidence": 0.0,
+      "assumption": "one sentence: how this attribute should shape personality assumptions"
     }
   ],
   "zodiac_notes": "one or two sentences about whether a sign could be determined and how you used it"
@@ -165,10 +187,14 @@ ${JSON.stringify(
   2
 )}
 
+HEURISTIC ATTRIBUTES ALREADY FOUND (preferred nomenclature — reuse these names when the documents support them; add others only if clearly evidenced):
+${JSON.stringify(fallback.attributes, null, 2)}
+
 Rules:
 - If source is "none", say no birthdate or sign was found. Do not guess a sign.
 - If source is "conflict", say the clues disagree and do not pick a sign.
 - If a sign is present, broadly relate assumed traits using the provided traditional associations, and only where they reasonably fit the documents.
+- Weave the attribute names into the personality summary so the assumptions stay consistent.
 - Do not mention files the user did not upload.
 
 DOCUMENTS:
@@ -204,7 +230,7 @@ ${combined}`,
         (sum, d) => sum + (d.content_text?.split(/\s+/).filter(Boolean).length ?? 0),
         0
       )
-      const mergedAttributes = attributes.length ? attributes : fallback.attributes
+      const mergedAttributes = mergePersonalityAttributes(fallback.attributes, attributes)
       return {
         ...fallback,
         personality_summary: summary,
