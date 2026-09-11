@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { openLifestacksAdvisor } from '@/lib/voice/advisor-events'
 import type { UnderstandingSnapshot } from '@/lib/about-me/understanding'
+import { LIFESTACKS_NORTH_STAR_USER } from '@/lib/product/north-star'
 
 const LEVEL_MARKS = [
   { at: 50, label: 'Basic' },
@@ -153,8 +154,8 @@ export function UnderstandingMeter({
           ))}
         </ul>
         <p className="mt-1 text-[11px] text-gray-400">
-          Harder near the top, 100% possible. Miss a couple of weeks and the tier drops. Loops live
-          on the dashboard, stacks, and Advisor — aimed at your goals and wellness.
+          Harder near the top, 100% possible. Miss a couple of weeks and the tier drops.{' '}
+          {LIFESTACKS_NORTH_STAR_USER}
         </p>
       </div>
     </div>

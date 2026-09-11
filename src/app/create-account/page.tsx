@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { LIFESTACKS_NORTH_STAR_USER } from '@/lib/product/north-star'
 import { Check, Star, Mail, Zap, ChevronDown, ChevronUp, Gift } from 'lucide-react'
 import Link from 'next/link'
 import {
@@ -621,10 +622,10 @@ Thank you!`
                 <div>
                   <h3 className="font-semibold text-lg mb-2 text-black">What is LifeStacks?</h3>
                   <p className="text-gray-600">
-                    LifeStacks is your AI-powered life operating system — stack your goals, habits,
-                    and projects in one place. The dashboard tracks priorities, goals, projects,
-                    tasks, habits, and accomplishments, while the AI Advisor gives personalized
-                    guidance using your real data.
+                    {LIFESTACKS_NORTH_STAR_USER} Stack your goals, habits, and projects in one
+                    place. The dashboard tracks priorities, goals, projects, tasks, habits, and
+                    accomplishments, while the AI Advisor gives personalized guidance using your
+                    real data.
                   </p>
                 </div>
                 <div>

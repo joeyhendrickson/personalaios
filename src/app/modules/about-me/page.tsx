@@ -10,6 +10,7 @@ import {
 } from '@/lib/about-me/constants'
 import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
 import type { UnderstandingSnapshot } from '@/lib/about-me/understanding'
+import { LIFESTACKS_NORTH_STAR_USER } from '@/lib/product/north-star'
 
 type DocumentRow = {
   id: string
@@ -230,8 +231,9 @@ export default function AboutMeModulePage() {
               Write In My Voice
             </Link>{' '}
             for tone. What you save here is stored in your account, indexed for the Advisor, and
-            still here when you leave and come back. You do not need to reupload it. The point is
-            not to collect labels — it is to help you hit your goals and feel better in real life.
+            still here when you leave and come back. You do not need to reupload it.{' '}
+            {LIFESTACKS_NORTH_STAR_USER} This archive is a means to that, not a collection of
+            labels.
           </p>
           <p className="mt-3 text-xs text-gray-500">
             {documents.length} file{documents.length === 1 ? '' : 's'} saved · {totalWords} words

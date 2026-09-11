@@ -18,6 +18,7 @@ import {
   type RealtimeVoiceHandle,
 } from '@/lib/voice/realtime-client'
 import { detectDashboardIntent } from '@/lib/assistant/detect-dashboard-intent'
+import { LIFESTACKS_NORTH_STAR_USER } from '@/lib/product/north-star'
 import { detectCompletionIntent } from '@/lib/assistant/detect-completion-intent'
 import { advisorOfferedDashboardAdd } from '@/lib/assistant/detect-advisor-proposal-promise'
 import { DashboardProposalCard } from '@/components/chat/dashboard-proposal-card'
@@ -84,7 +85,7 @@ function formatAdvisorChatError(error: unknown, status?: number): string {
 const WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
-  content: `👋 Hi! I'm your intelligent AI assistant with full access to your dashboard data. I can help you:
+  content: `👋 Hi! I'm your LifeStacks Advisor. ${LIFESTACKS_NORTH_STAR_USER} I have your dashboard and installed Stacks, and I can help you:
 
 • Plan your day and prioritize tasks based on your goals
 • Analyze your progress and suggest improvements
@@ -92,7 +93,7 @@ const WELCOME_MESSAGE: ChatMessage = {
 • Mark tasks or habits complete — say "I finished [name]" and tap the checkmark.
 • Focus on specific areas like "Good Living" or "Enjoyment"
 • Track your habits, education, and priorities
-• Provide personalized advice based on your data
+• Provide personalized advice that moves a real goal or improves wellness
 
 What would you like to focus on today? Try asking me about having a "happy day" or planning your strategy!`,
 }

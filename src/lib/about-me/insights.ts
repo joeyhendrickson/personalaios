@@ -5,6 +5,7 @@ import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 import type { AboutMeAttribute } from './attributes'
 import { ABOUT_ME_MODULE_ID } from './constants'
+import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
 import type { AboutMeRecommendations } from './types'
 
 export async function generateMyersBriggsAndRecommendations(input: {
@@ -28,8 +29,7 @@ export async function generateMyersBriggsAndRecommendations(input: {
       messages: [
         {
           role: 'system',
-          content:
-            'You estimate a Myers-Briggs type and media taste from a user personality profile that has already been confirmed across multiple conversations. Return ONLY JSON. Label MBTI as an informed assumption, not a test result.',
+          content: `${LIFESTACKS_NORTH_STAR} You estimate a Myers-Briggs type and media taste from a user personality profile that has already been confirmed across multiple conversations. Return ONLY JSON. Label MBTI as an informed assumption, not a test result. Prefer picks that support their goals or wellness, not empty consumption.`,
         },
         {
           role: 'user',

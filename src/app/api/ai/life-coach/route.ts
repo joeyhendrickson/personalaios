@@ -13,6 +13,7 @@ import {
   isTaskCompleted,
   partitionUserDataForCoach,
 } from '@/lib/life-coach/partition-user-data'
+import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
 
 export async function POST(request: NextRequest) {
   try {
@@ -302,7 +303,7 @@ async function generateLifeCoachResponse(
 ) {
   // Create comprehensive prompt for AI
   const prompt = `
-You are an expert Life Coach integrated into a Personal AI OS system. You have access to comprehensive user data and should provide personalized, positive, and actionable advice.
+You are an expert Life Coach integrated into a Personal AI OS system. ${LIFESTACKS_NORTH_STAR} You have access to comprehensive user data and should provide personalized, positive, and actionable advice aimed at real goals and wellness.
 
 ${
   assessmentData && Object.keys(assessmentData).length > 0

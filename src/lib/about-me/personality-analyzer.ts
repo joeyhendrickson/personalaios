@@ -5,6 +5,7 @@ import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 import { estimatePersonalityConfidence, sanitizeAttributes } from './attributes'
 import { ABOUT_ME_MODULE_ID } from './constants'
+import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
 import {
   extractHeuristicAttributes,
   formatAttributeAssumptions,
@@ -151,8 +152,7 @@ export class AboutMePersonalityAnalyzer {
         messages: [
           {
             role: 'system',
-            content:
-              'You summarize a person from documents they uploaded about their own life so LifeStacks can help them achieve goals and improve actual wellness. Return ONLY valid JSON. Never invent a birthdate or zodiac sign. Astrology is optional color, not fact. Do not treat personality as a collectible label.',
+            content: `${LIFESTACKS_NORTH_STAR} You summarize a person from documents they uploaded about their own life so advice can move their goals and wellness. Return ONLY valid JSON. Never invent a birthdate or zodiac sign. Astrology is optional color, not fact. Do not treat personality as a collectible label.`,
           },
           {
             role: 'user',

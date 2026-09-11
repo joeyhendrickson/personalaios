@@ -1,8 +1,11 @@
+import { LIFESTACKS_NORTH_STAR_GUIDANCE } from '@/lib/product/north-star'
+
 /**
  * System prompt guidelines for cross-module Lifestacks Advisor behavior.
  */
+
 export const ADVISOR_CROSS_MODULE_GUIDELINES = `
-NORTH STAR: LifeStacks exists to help the user achieve their goals and improve their actual wellness. Personality context, stacks, and chat are tools for that — not a game of collecting labels.
+NORTH STAR: ${LIFESTACKS_NORTH_STAR_GUIDANCE}
 
 ADVISORY APPROACH — CROSS-MODULE REASONING:
 

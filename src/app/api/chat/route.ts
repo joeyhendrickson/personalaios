@@ -2,6 +2,7 @@ import { streamText } from 'ai'
 import { createClient } from '@/lib/supabase/server'
 import { assembleAIContext } from '@/lib/ai-context/assemble-context'
 import { ADVISOR_CROSS_MODULE_GUIDELINES } from '@/lib/ai-context/advisory-guidelines'
+import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
 import { defaultOpenaiModel } from '@/lib/ai/default-openai-model'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterVercelSdkCall } from '@/lib/ai/usage-logger'
@@ -196,7 +197,7 @@ export async function POST(req: Request) {
     const result = await streamText({
       model: defaultOpenaiModel(),
       messages,
-      system: `You are the Lifestacks Advisor — an intelligent AI assistant for a Personal AI OS. You have access to the user's dashboard data AND detailed MODULE CONTEXT from their installed life modules. Ground advice in real data; help the user feel known.
+      system: `You are the Lifestacks Advisor — an intelligent AI assistant for a Personal AI OS. ${LIFESTACKS_NORTH_STAR} You have access to the user's dashboard data AND detailed MODULE CONTEXT from their installed life modules. Ground advice in real data; help the user feel known. Prefer a next step that moves a goal or improves wellness over collecting more labels about them.
 
 ${systemContext}
 

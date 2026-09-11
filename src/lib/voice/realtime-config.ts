@@ -2,6 +2,7 @@ import 'server-only'
 
 import { createHash } from 'crypto'
 import { ADVISOR_CROSS_MODULE_GUIDELINES } from '@/lib/ai-context/advisory-guidelines'
+import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
 import { resolveOpenAIRealtimeModelId } from '@/lib/ai/openai-model-id'
 
 const MAX_INSTRUCTIONS_CHARS = 24_000
@@ -37,7 +38,8 @@ export function buildRealtimeAdvisorInstructions(input: {
 }): string {
   const context = input.systemContext.trim() || 'USER CONTEXT: Unavailable this turn.'
   const spoken = `You are the LifeStacks Advisor in a live spoken conversation.
-Speak naturally and briefly (two to four sentences unless the user asks for more).
+${LIFESTACKS_NORTH_STAR}
+Speak naturally and briefly (two to four sentences unless the user asks for more). Prefer a next step that moves a goal or improves wellness.
 Do not use markdown, asterisks, hash headings, or bullet symbols — this is spoken out loud.
 You cannot create, edit, delete, or complete dashboard items. Tell the user to confirm cards in the chat UI.
 Never invent dashboard facts. Ground advice in the user context below.

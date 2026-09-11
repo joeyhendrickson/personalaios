@@ -1,3 +1,5 @@
+import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
+
 export const HIGH_PERSONALITY_CONFIDENCE = 0.9
 export const CONFIRMATIONS_FOR_UNLOCK = 10
 
@@ -40,7 +42,8 @@ export function formatAboutMeConfirmationGuidance(input: {
       : `${remaining} more matching conversation${remaining === 1 ? '' : 's'} until a Myers-Briggs assumption may be estimated offline — never invent one in chat.`
 
   return `ABOUT ME CONFIRMATION (apply every Advisor turn while confidence is 90%+):
+${LIFESTACKS_NORTH_STAR}
 Personality confidence is ${Math.round(input.personalityConfidence * 100)}%. ${attrLine}
-Quietly check one stored attribute or assumption against what they are saying now. If it fits, reflect it in your own words. Do not run a personality quiz.
+Quietly check one stored attribute or assumption against what they are saying now. If it fits, reflect it in your own words and tie it to a goal or wellness next step. Do not run a personality quiz.
 ${unlockLine}`
 }

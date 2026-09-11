@@ -99,7 +99,7 @@ export function buildUnderstandingQuests(
     candidates.push({
       id: 'upload',
       title: 'Save a life file',
-      reason: 'The Advisor cannot know you from a blank archive.',
+      reason: 'A life file gives the Advisor something real to move your goals and wellness.',
       href: '/modules/about-me',
       surface: 'about-me',
     })
@@ -107,7 +107,7 @@ export function buildUnderstandingQuests(
     candidates.push({
       id: 'summary',
       title: 'Generate your personality summary',
-      reason: 'Turn the files you already saved into a working model.',
+      reason: 'Turn the files you already saved into a model that can move your goals.',
       href: '/modules/about-me',
       surface: 'about-me',
     })
@@ -125,7 +125,8 @@ export function buildUnderstandingQuests(
     candidates.push({
       id: 'dashboard',
       title: 'Move a goal, task, or habit',
-      reason: 'Dashboard activity is how understanding turns into a better week.',
+      reason:
+        'Dashboard activity is how understanding becomes a better week of goals and wellness.',
       href: '/dashboard#workspace',
       surface: 'dashboard',
     })
@@ -135,7 +136,8 @@ export function buildUnderstandingQuests(
     candidates.push({
       id: 'stacks',
       title: 'Fill out another Stack',
-      reason: 'Fitness, gratitude, budget, or relationships thicken the picture.',
+      reason:
+        'Fitness, gratitude, budget, or relationships thicken the picture so advice can improve real life.',
       href: '/modules',
       surface: 'stacks',
     })
@@ -148,8 +150,8 @@ export function buildUnderstandingQuests(
         remaining > 0 ? 'Talk with the Advisor about a real goal' : 'Check in with the Advisor',
       reason:
         remaining > 0
-          ? `${remaining} matching conversation${remaining === 1 ? '' : 's'} left before Myers-Briggs can unlock.`
-          : 'A short coaching loop keeps the model honest this week.',
+          ? `${remaining} matching conversation${remaining === 1 ? '' : 's'} left — talk about a real goal, not a personality quiz.`
+          : 'A short coaching loop keeps advice honest and aimed at this week.',
       href: '/dashboard',
       surface: 'advisor',
     })
@@ -191,7 +193,7 @@ export function buildUnderstandingQuests(
       id: 'maintain',
       title: 'Keep the weekly loop',
       reason:
-        'Deep understanding stays only if you keep living in the dashboard, stacks, and Advisor.',
+        'Deep understanding stays only if you keep moving goals and wellness through the dashboard, stacks, and Advisor.',
       href: '/dashboard#workspace',
       surface: 'dashboard',
     })

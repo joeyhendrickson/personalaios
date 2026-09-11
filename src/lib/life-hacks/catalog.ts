@@ -111,7 +111,7 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
     description:
       'Upload writings, blogs, resumes, website copy, and social exports. They stay saved, and you can generate a personality summary — including zodiac if a birthdate or sign appears.',
     coachHint:
-      'For personal history, biography, personality context, zodiac clues, and life archive',
+      'For personal history that helps the Advisor move their goals and wellness — not to collect labels',
   },
   {
     id: 'write-in-my-voice',

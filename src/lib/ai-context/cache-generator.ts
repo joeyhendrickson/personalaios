@@ -18,6 +18,7 @@ import { buildCrossModuleInsights } from './cross-module-insights'
 import { enrichModuleSummariesWithAI } from './module-ai-summarizer'
 import { logAfterVercelSdkCall } from '@/lib/ai/usage-logger'
 import type { DerivedInsightsSummary } from '@/types/context-cache'
+import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
 import {
   isGoalClosed,
   isProjectCompleted,
@@ -274,7 +275,7 @@ async function generateDerivedInsights(
     )
     .join('\n')
 
-  const prompt = `You are a holistic life advisor analyst. Summarize this user's progress across dashboard AND life modules. Provide cross-domain recommendations (finance, wellness, relationships, habits). Return ONLY valid JSON:
+  const prompt = `You are a holistic life advisor analyst. ${LIFESTACKS_NORTH_STAR} Summarize this user's progress across dashboard AND life modules. Provide cross-domain recommendations that move real goals or actual wellness (finance, health, relationships, habits). Return ONLY valid JSON:
 {"overallProgress":"string","strengths":["string"],"areasForImprovement":["string"],"recommendations":["string"],"goalAlignment":"1 sentence","productivityScore":0-100,"nextSteps":["string"]}
 
 DASHBOARD (active workload only — ignore completed/cancelled goals, projects, and tasks):
