@@ -113,24 +113,29 @@ export function computeUnderstanding(signals: UnderstandingSignals): Understandi
   const level = levelFromScore(score)
   const remaining = Math.max(0, CONFIRMATIONS_FOR_MYERS_BRIGGS - signals.confirmationCount)
 
-  let nextAction = 'Upload a life document so the Advisor has something lasting to learn from.'
+  let nextAction =
+    'Upload a life document so the Advisor can help with your real goals and wellness.'
   if (signals.documentCount === 0) {
-    nextAction = 'Save a bio, journal, or resume to start the archive.'
+    nextAction = 'Save a bio or journal so advice can fit the actual you, not a generic plan.'
   } else if (!signals.hasPersonalitySummary) {
-    nextAction = 'Generate a personality summary from the files already saved.'
+    nextAction =
+      'Generate a personality summary, then use it to steer goals — not just to label you.'
+  } else if (signals.modulesWithData < 2) {
+    nextAction =
+      'Add a wellness or goals stack (fitness, gratitude, habits, budget) so knowing you turns into better days.'
   } else if (signals.advisorTurns < 6) {
-    nextAction = 'Talk with the Advisor this week so it can test what it thinks it knows.'
+    nextAction = 'Ask the Advisor for help with one current goal or wellness stuck point this week.'
   } else if (remaining > 0) {
-    nextAction = `${remaining} more matching Advisor conversation${remaining === 1 ? '' : 's'} unlock Myers-Briggs and media picks.`
-  } else if (signals.modulesWithData < 3) {
-    nextAction = 'Fill out another Stack or the dashboard so the picture is more than About Me.'
+    nextAction = `${remaining} more matching Advisor conversation${remaining === 1 ? '' : 's'} unlock Myers-Briggs. Keep those chats about goals and how you actually feel.`
   } else if (signals.daysSinceLastActivity > 7) {
-    nextAction = 'Come back this week — understanding fades without a regular rhythm.'
+    nextAction =
+      'Check in this week on a goal or habit — understanding fades if life logging stops.'
   } else if (score < 90) {
     nextAction =
-      'Keep a weekly Advisor loop and add another kind of life file to push into deep understanding.'
+      'Keep a weekly loop: update a stack, move a goal, and talk with the Advisor about what changed.'
   } else {
-    nextAction = 'Stay in rhythm. Deep understanding holds only if you keep showing up.'
+    nextAction =
+      'Stay in rhythm. Deep understanding is only useful if it keeps improving your goals and wellness.'
   }
 
   return {

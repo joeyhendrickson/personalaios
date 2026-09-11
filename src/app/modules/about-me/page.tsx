@@ -241,7 +241,8 @@ export default function AboutMeModulePage() {
               Write In My Voice
             </Link>{' '}
             for tone. What you save here is stored in your account, indexed for the Advisor, and
-            still here when you leave and come back. You do not need to reupload it.
+            still here when you leave and come back. You do not need to reupload it. The point is
+            not to collect labels — it is to help you hit your goals and feel better in real life.
           </p>
           <p className="mt-3 text-xs text-gray-500">
             {documents.length} file{documents.length === 1 ? '' : 's'} saved · {totalWords} words
@@ -605,8 +606,8 @@ export default function AboutMeModulePage() {
             </div>
             <p className="mt-1 text-xs text-gray-600">{understanding.nextAction}</p>
             <p className="mt-0.5 text-[11px] text-gray-400">
-              50% basic · 75% advanced · 90% deep — built from your files, stacks, Advisor chats,
-              and how regularly you come back.
+              50% basic · 75% advanced · 90% deep — files, stacks, Advisor chats, and weekly rhythm,
+              aimed at your goals and wellness.
             </p>
           </div>
         </div>

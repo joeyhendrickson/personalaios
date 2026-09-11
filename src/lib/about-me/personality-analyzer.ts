@@ -131,7 +131,7 @@ export class AboutMePersonalityAnalyzer {
           {
             role: 'system',
             content:
-              'You summarize a person from documents they uploaded about their own life. Return ONLY valid JSON. Never invent a birthdate or zodiac sign. Astrology is optional color, not fact.',
+              'You summarize a person from documents they uploaded about their own life so LifeStacks can help them achieve goals and improve actual wellness. Return ONLY valid JSON. Never invent a birthdate or zodiac sign. Astrology is optional color, not fact. Do not treat personality as a collectible label.',
           },
           {
             role: 'user',
