@@ -9,6 +9,7 @@ import {
   MAX_RETRIEVED_IN_PROMPT,
   STRONG_MATCH_SCORE,
 } from './config'
+import { isAdvisorUserId } from './user-scope'
 import type { AdvisorRetrievedChunk, AdvisorVectorRetrieveResult } from './types'
 import {
   retrieveAdvisorEvidenceMultiPass,
@@ -45,7 +46,7 @@ export async function retrieveAdvisorEvidence(input: {
 }): Promise<AdvisorVectorRetrieveResult> {
   const start = Date.now()
 
-  if (!isAdvisorRagEnabled() || !input.question.trim()) {
+  if (!isAdvisorRagEnabled() || !input.question.trim() || !isAdvisorUserId(input.userId)) {
     return { chunks: [], usedRag: false, latencyMs: Date.now() - start, indexFresh: false }
   }
 
@@ -148,7 +149,7 @@ export async function retrieveAdvisorEvidenceSmart(input: {
   }
 
   try {
-    if (!isAdvisorRagEnabled()) return empty
+    if (!isAdvisorRagEnabled() || !isAdvisorUserId(input.userId)) return empty
 
     const confidenceThreshold = input.confidenceThreshold ?? 0.8
 

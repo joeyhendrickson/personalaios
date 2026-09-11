@@ -8,6 +8,7 @@ import {
   isAdvisorRagEnabled,
   pineconeVectorId,
 } from './config'
+import { isAdvisorUserId, pineconeMatchBelongsToUser, requireAdvisorUserId } from './user-scope'
 import type { AdvisorVectorChunk } from './types'
 
 let pineconeClient: Pinecone | null = null
@@ -63,17 +64,18 @@ export async function upsertAdvisorVectors(
   const index = getIndex()
   if (!index || items.length === 0) return
 
-  const ns = advisorNamespace(userId)
+  const scopedUserId = requireAdvisorUserId(userId)
+  const ns = advisorNamespace(scopedUserId)
   const batchSize = 100
 
   for (let i = 0; i < items.length; i += batchSize) {
     const batch = items.slice(i, i + batchSize)
     await index.namespace(ns).upsert(
       batch.map(({ chunk, values }) => ({
-        id: pineconeVectorId(userId, chunk.chunkId),
+        id: pineconeVectorId(scopedUserId, chunk.chunkId),
         values,
         metadata: {
-          user_id: userId,
+          user_id: scopedUserId,
           chunk_id: chunk.chunkId,
           module_id: chunk.moduleId ?? '',
           source_type: chunk.sourceType,
@@ -92,13 +94,14 @@ export async function deleteAdvisorVectorsByIds(
 ): Promise<void> {
   const index = getIndex()
   if (!index || pineconeIds.length === 0) return
-  await index.namespace(advisorNamespace(userId)).deleteMany(pineconeIds)
+  const scopedUserId = requireAdvisorUserId(userId)
+  await index.namespace(advisorNamespace(scopedUserId)).deleteMany(pineconeIds)
 }
 
 export async function deleteAdvisorUserNamespace(userId: string): Promise<void> {
   const index = getIndex()
   if (!index) return
-  await index.namespace(advisorNamespace(userId)).deleteAll()
+  await index.namespace(advisorNamespace(requireAdvisorUserId(userId))).deleteAll()
 }
 
 export type PineconeQueryMatch = {
@@ -117,15 +120,16 @@ export async function queryAdvisorVectors(
   moduleIds?: string[]
 ): Promise<PineconeQueryMatch[]> {
   const index = getIndex()
-  if (!index) return []
+  if (!index || !isAdvisorUserId(userId)) return []
 
-  const filter: Record<string, unknown> = { user_id: { $eq: userId } }
+  const scopedUserId = userId.trim()
+  const filter: Record<string, unknown> = { user_id: { $eq: scopedUserId } }
   if (moduleIds?.length === 1) {
     filter.module_id = { $eq: moduleIds[0] }
   }
 
   try {
-    const result = await index.namespace(advisorNamespace(userId)).query({
+    const result = await index.namespace(advisorNamespace(scopedUserId)).query({
       vector: queryVector,
       topK,
       includeMetadata: true,
@@ -135,8 +139,15 @@ export async function queryAdvisorVectors(
     const matches: PineconeQueryMatch[] = []
     for (const m of result.matches ?? []) {
       const meta = m.metadata as Record<string, unknown> | undefined
-      const metaUserId = typeof meta?.user_id === 'string' ? meta.user_id : ''
-      if (metaUserId && metaUserId !== userId) continue
+      if (
+        !pineconeMatchBelongsToUser({
+          requestedUserId: scopedUserId,
+          metadataUserId: meta?.user_id,
+          vectorId: typeof m.id === 'string' ? m.id : null,
+        })
+      ) {
+        continue
+      }
 
       const chunkId = typeof meta?.chunk_id === 'string' ? meta.chunk_id : ''
       if (!chunkId) continue

@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
 import { env } from '@/lib/env'
+import { requireAdvisorUserId } from './user-scope'
 
 export const DEFAULT_PINECONE_INDEX = 'lifestacks-advisor'
 
@@ -17,15 +18,16 @@ export function getPineconeIndexName(): string {
 }
 
 export function advisorNamespace(userId: string): string {
-  return userId
+  return requireAdvisorUserId(userId)
 }
 
 export function pineconeVectorId(userId: string, chunkId: string): string {
+  const scopedUserId = requireAdvisorUserId(userId)
   const hash = createHash('sha256')
-    .update(`${userId}:${chunkId}`, 'utf8')
+    .update(`${scopedUserId}:${chunkId}`, 'utf8')
     .digest('hex')
     .slice(0, 32)
-  return `${userId.slice(0, 8)}_${hash}`
+  return `${scopedUserId.slice(0, 8)}_${hash}`
 }
 
 /** Minimum cosine similarity (0–1) to treat a retrieval as strong. */
