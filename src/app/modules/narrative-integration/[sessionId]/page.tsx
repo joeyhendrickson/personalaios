@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, ShieldAlert, Sparkles, Trash2 } from 'lucide-react'
 
@@ -50,9 +50,11 @@ export default function NarrativeIntegrationSessionPage() {
   const sessionId = params.sessionId
 
   const [session, setSession] = useState<Session | null>(null)
+  const [summary, setSummary] = useState<Record<string, any> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const hasLoadedOnce = useRef(false)
 
   const disableDeepProcessing = useMemo(
     () => session?.safety_status === 'high_risk' || false,
@@ -60,17 +62,22 @@ export default function NarrativeIntegrationSessionPage() {
   )
 
   const load = async () => {
+    const showFullPage = !hasLoadedOnce.current
     try {
-      setLoading(true)
+      if (showFullPage) setLoading(true)
       setError(null)
-      const res = await fetch(`/api/modules/narrative-integration/sessions/${sessionId}`)
+      const res = await fetch(`/api/modules/narrative-integration/sessions/${sessionId}`, {
+        cache: 'no-store',
+      })
       const json = await res.json()
       if (!res.ok) throw new Error(json?.error || 'Failed to load session')
       setSession(json.session)
+      if ('summary' in json) setSummary(json.summary ?? null)
+      hasLoadedOnce.current = true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load session')
     } finally {
-      setLoading(false)
+      if (showFullPage) setLoading(false)
     }
   }
 
@@ -218,7 +225,15 @@ export default function NarrativeIntegrationSessionPage() {
 
         <FutureAction session={session} disabled={disableDeepProcessing} onRefresh={load} />
 
-        <SessionSummary session={session} onRefresh={load} />
+        <SessionSummary
+          session={session}
+          summary={summary}
+          onRefresh={load}
+          onGenerated={(nextSummary, nextSession) => {
+            setSummary(nextSummary)
+            if (nextSession) onSessionUpdated(nextSession as Session)
+          }}
+        />
       </div>
     </div>
   )

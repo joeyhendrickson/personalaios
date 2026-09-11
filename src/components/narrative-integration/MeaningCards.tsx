@@ -1,24 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { MEANING_CATEGORIES } from '@/lib/narrative-integration/meaning-categories'
-
-type SavedMeaning = {
-  id: string
-  category: string | null
-  final_meaning_statement: string | null
-  user_selected_meaning: string | null
-  updated_at: string
-}
-
-type MeaningRow = {
-  clientId: string
-  id?: string
-  category: string
-  statement: string
-  updatedAt?: string
-}
+import {
+  initialEditorRows,
+  meaningFromApi,
+  meaningsFromApi,
+  newMeaningRow,
+  rowFromSavedMeaning,
+  rowsAfterSavingMeaning,
+  upsertSavedMeaningList,
+  type MeaningRow,
+  type SavedMeaning,
+} from '@/lib/narrative-integration/meaning-map'
 
 const MEANING_PHASES = new Set([
   'meaning_making',
@@ -26,25 +21,6 @@ const MEANING_PHASES = new Set([
   'future_reorientation',
   'closure_summary',
 ])
-
-function newRow(partial?: Partial<MeaningRow>): MeaningRow {
-  return {
-    clientId: partial?.id || `new-${crypto.randomUUID()}`,
-    id: partial?.id,
-    category: partial?.category || MEANING_CATEGORIES[0],
-    statement: partial?.statement || '',
-    updatedAt: partial?.updatedAt,
-  }
-}
-
-function rowFromSaved(m: SavedMeaning): MeaningRow {
-  return newRow({
-    id: m.id,
-    category: m.category || MEANING_CATEGORIES[0],
-    statement: m.final_meaning_statement || m.user_selected_meaning || '',
-    updatedAt: m.updated_at,
-  })
-}
 
 export default function MeaningCards(props: {
   session: {
@@ -58,7 +34,7 @@ export default function MeaningCards(props: {
   onRefresh: () => void
 }) {
   const [savedMeanings, setSavedMeanings] = useState<SavedMeaning[]>([])
-  const [rows, setRows] = useState<MeaningRow[]>([newRow()])
+  const [rows, setRows] = useState<MeaningRow[]>([newMeaningRow()])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -69,39 +45,51 @@ export default function MeaningCards(props: {
   const hasSaved = savedMeanings.length > 0
   const showEditor = inMeaningPhase || hasSaved
   const showPlaceholder = !inMeaningPhase && !hasSaved
+  const meaningStatementRef = useRef(props.session.meaning_statement)
+  meaningStatementRef.current = props.session.meaning_statement
 
-  const loadMeanings = useCallback(async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      const res = await fetch(
-        `/api/modules/narrative-integration/sessions/${props.session.id}/meaning`
-      )
-      const json = await res.json()
-      if (!res.ok) throw new Error(json?.error || 'Failed to load meanings')
+  const loadMeanings = useCallback(
+    async (opts?: { silent?: boolean; resetEditor?: boolean }) => {
+      const silent = opts?.silent === true
+      const resetEditor = opts?.resetEditor !== false && !silent
+      try {
+        if (!silent) {
+          setLoading(true)
+          setError(null)
+        }
+        const res = await fetch(
+          `/api/modules/narrative-integration/sessions/${props.session.id}/meaning`,
+          { cache: 'no-store' }
+        )
+        const json = await res.json()
+        if (!res.ok) throw new Error(json?.error || 'Failed to load meanings')
 
-      const meanings: SavedMeaning[] = json.meanings || []
-      setSavedMeanings(meanings)
+        const meanings = meaningsFromApi(json.meanings)
+        setSavedMeanings(meanings)
 
-      if (meanings.length === 0) {
-        setRows([
-          newRow({
-            statement: props.session.meaning_statement || '',
-          }),
-        ])
-      } else {
-        setRows(meanings.map(rowFromSaved))
+        if (resetEditor) {
+          setRows(
+            initialEditorRows({
+              meanings,
+              sessionMeaningStatement: meaningStatementRef.current,
+            })
+          )
+          setEditingClientId(null)
+        }
+      } catch (e) {
+        if (!silent) {
+          setError(e instanceof Error ? e.message : 'Failed to load meanings')
+        }
+      } finally {
+        if (!silent) setLoading(false)
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load meanings')
-    } finally {
-      setLoading(false)
-    }
-  }, [props.session.id, props.session.meaning_statement])
+    },
+    [props.session.id]
+  )
 
   useEffect(() => {
-    loadMeanings()
-  }, [loadMeanings])
+    void loadMeanings({ resetEditor: true })
+  }, [props.session.id, loadMeanings])
 
   const savedById = useMemo(() => {
     const map = new Map<string, SavedMeaning>()
@@ -110,7 +98,7 @@ export default function MeaningCards(props: {
   }, [savedMeanings])
 
   const addMeaning = () => {
-    const row = newRow()
+    const row = newMeaningRow()
     setRows((prev) => [...prev, row])
     setEditingClientId(row.clientId)
   }
@@ -133,14 +121,18 @@ export default function MeaningCards(props: {
       setSuccess(null)
       const res = await fetch(
         `/api/modules/narrative-integration/sessions/${props.session.id}/meaning?id=${meaningId}`,
-        { method: 'DELETE' }
+        { method: 'DELETE', cache: 'no-store' }
       )
       const json = await res.json()
       if (!res.ok) throw new Error(json?.error || 'Failed to delete meaning')
-      setSuccess('Meaning removed.')
+      setSavedMeanings((prev) => prev.filter((m) => m.id !== meaningId))
+      setRows((prev) => {
+        const remaining = prev.filter((r) => r.id !== meaningId)
+        return remaining.length > 0 ? remaining : [newMeaningRow()]
+      })
       if (editingClientId) setEditingClientId(null)
+      setSuccess('Meaning removed.')
       props.onRefresh()
-      await loadMeanings()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to delete meaning')
     }
@@ -150,9 +142,33 @@ export default function MeaningCards(props: {
     if (row.id) return
     setRows((prev) => {
       const next = prev.filter((r) => r.clientId !== row.clientId)
-      return next.length > 0 ? next : [newRow()]
+      return next.length > 0 ? next : [newMeaningRow()]
     })
     if (editingClientId === row.clientId) setEditingClientId(null)
+  }
+
+  const persistRow = async (row: MeaningRow) => {
+    const res = await fetch(
+      `/api/modules/narrative-integration/sessions/${props.session.id}/meaning`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          id: row.id,
+          category: row.category,
+          final_meaning_statement: row.statement.trim(),
+          user_selected_meaning: row.statement.trim(),
+          user_edited: true,
+          confidence_level: 7,
+        }),
+      }
+    )
+    const json = await res.json()
+    if (!res.ok) throw new Error(json?.error || 'Failed to save meaning')
+    const saved = meaningFromApi(json.meaning)
+    if (!saved) throw new Error('Meaning was saved but could not be added to your map.')
+    return saved
   }
 
   const saveRow = async (row: MeaningRow) => {
@@ -164,27 +180,12 @@ export default function MeaningCards(props: {
       setSaving(true)
       setError(null)
       setSuccess(null)
-      const res = await fetch(
-        `/api/modules/narrative-integration/sessions/${props.session.id}/meaning`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: row.id,
-            category: row.category,
-            final_meaning_statement: row.statement.trim(),
-            user_selected_meaning: row.statement.trim(),
-            user_edited: true,
-            confidence_level: 7,
-          }),
-        }
-      )
-      const json = await res.json()
-      if (!res.ok) throw new Error(json?.error || 'Failed to save meaning')
-      setSuccess(row.id ? 'Meaning updated.' : 'Meaning saved.')
+      const saved = await persistRow(row)
+      setSavedMeanings((prev) => upsertSavedMeaningList(prev, saved))
+      setRows((prev) => rowsAfterSavingMeaning(prev, row.clientId, newMeaningRow()))
       setEditingClientId(null)
+      setSuccess(row.id ? 'Meaning updated.' : 'Meaning saved.')
       props.onRefresh()
-      await loadMeanings()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save meaning')
     } finally {
@@ -204,31 +205,21 @@ export default function MeaningCards(props: {
       setError(null)
       setSuccess(null)
 
+      let nextSaved = savedMeanings
       for (const row of toSave) {
         if (!row.statement.trim() && row.id) continue
-        const res = await fetch(
-          `/api/modules/narrative-integration/sessions/${props.session.id}/meaning`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: row.id,
-              category: row.category,
-              final_meaning_statement: row.statement.trim(),
-              user_selected_meaning: row.statement.trim(),
-              user_edited: true,
-              confidence_level: 7,
-            }),
-          }
-        )
-        const json = await res.json()
-        if (!res.ok) throw new Error(json?.error || 'Failed to save meaning')
+        const saved = await persistRow(row)
+        nextSaved = upsertSavedMeaningList(nextSaved, saved)
       }
+      setSavedMeanings(nextSaved)
+      setRows([newMeaningRow()])
+      setEditingClientId(null)
 
       if (advancePhase) {
         const res = await fetch(`/api/modules/narrative-integration/sessions/${props.session.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
           body: JSON.stringify({ current_phase: 'present_grounding' }),
         })
         const json = await res.json()
@@ -236,8 +227,6 @@ export default function MeaningCards(props: {
       }
 
       setSuccess(advancePhase ? 'Meanings saved. Continuing to grounding.' : 'All meanings saved.')
-      setEditingClientId(null)
-      await loadMeanings()
       props.onRefresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save meanings')
@@ -246,12 +235,18 @@ export default function MeaningCards(props: {
     }
   }
 
-  const startEdit = (meaningId: string) => {
-    const row = rows.find((r) => r.id === meaningId)
-    if (row) {
-      setEditingClientId(row.clientId)
-      document.getElementById(`meaning-row-${row.clientId}`)?.scrollIntoView({ behavior: 'smooth' })
+  const startEdit = (meaning: SavedMeaning) => {
+    const existing = rows.find((r) => r.id === meaning.id)
+    if (existing) {
+      setEditingClientId(existing.clientId)
+      document
+        .getElementById(`meaning-row-${existing.clientId}`)
+        ?.scrollIntoView({ behavior: 'smooth' })
+      return
     }
+    const row = rowFromSavedMeaning(meaning)
+    setRows((prev) => [...prev, row])
+    setEditingClientId(row.clientId)
   }
 
   return (
@@ -318,7 +313,7 @@ export default function MeaningCards(props: {
                         <div className="flex shrink-0 gap-2">
                           <button
                             type="button"
-                            onClick={() => startEdit(m.id)}
+                            onClick={() => startEdit(m)}
                             disabled={props.disabled}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-gray-300 bg-white text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
                           >
@@ -351,12 +346,6 @@ export default function MeaningCards(props: {
               <div className="space-y-5">
                 {rows.map((row, index) => {
                   const isSaved = !!row.id && savedById.has(row.id)
-                  const isEditing = editingClientId === row.clientId || !row.id
-                  const showForm = isEditing || rows.length === 1
-
-                  if (isSaved && !showForm && editingClientId !== row.clientId) {
-                    return null
-                  }
 
                   return (
                     <div
@@ -413,7 +402,13 @@ export default function MeaningCards(props: {
                         {row.id && editingClientId === row.clientId && (
                           <button
                             type="button"
-                            onClick={() => setEditingClientId(null)}
+                            onClick={() => {
+                              setRows((prev) => {
+                                const remaining = prev.filter((r) => r.clientId !== row.clientId)
+                                return remaining.length > 0 ? remaining : [newMeaningRow()]
+                              })
+                              setEditingClientId(null)
+                            }}
                             disabled={props.disabled || saving}
                             className="px-3 py-1.5 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50"
                           >

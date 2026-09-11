@@ -2,14 +2,18 @@ import { NextRequest, NextResponse } from 'next/server'
 import {
   deleteNarrativeIntegrationSession,
   getNarrativeIntegrationSession,
+  getNarrativeIntegrationSummary,
   updateNarrativeIntegrationSession,
 } from '@/lib/narrative-integration/actions'
 
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ sessionId: string }> }) {
   try {
     const { sessionId } = await ctx.params
-    const session = await getNarrativeIntegrationSession(sessionId)
-    return NextResponse.json({ session })
+    const [session, summary] = await Promise.all([
+      getNarrativeIntegrationSession(sessionId),
+      getNarrativeIntegrationSummary(sessionId).catch(() => null),
+    ])
+    return NextResponse.json({ session, summary })
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : 'Failed to load session' },
