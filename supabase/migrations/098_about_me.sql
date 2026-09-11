@@ -42,21 +42,29 @@ CREATE INDEX IF NOT EXISTS idx_about_me_vector_ledger_user
 ALTER TABLE about_me_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE about_me_vector_ledger ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view own about me documents" ON about_me_documents;
 CREATE POLICY "Users can view own about me documents"
   ON about_me_documents FOR SELECT USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can insert own about me documents" ON about_me_documents;
 CREATE POLICY "Users can insert own about me documents"
   ON about_me_documents FOR INSERT WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can update own about me documents" ON about_me_documents;
 CREATE POLICY "Users can update own about me documents"
   ON about_me_documents FOR UPDATE USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can delete own about me documents" ON about_me_documents;
 CREATE POLICY "Users can delete own about me documents"
   ON about_me_documents FOR DELETE USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can view own about me vector ledger" ON about_me_vector_ledger;
 CREATE POLICY "Users can view own about me vector ledger"
   ON about_me_vector_ledger FOR SELECT USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can insert own about me vector ledger" ON about_me_vector_ledger;
 CREATE POLICY "Users can insert own about me vector ledger"
   ON about_me_vector_ledger FOR INSERT WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can update own about me vector ledger" ON about_me_vector_ledger;
 CREATE POLICY "Users can update own about me vector ledger"
   ON about_me_vector_ledger FOR UPDATE USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Users can delete own about me vector ledger" ON about_me_vector_ledger;
 CREATE POLICY "Users can delete own about me vector ledger"
   ON about_me_vector_ledger FOR DELETE USING (auth.uid() = user_id);
 
@@ -68,10 +76,12 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_about_me_documents_updated_at ON about_me_documents;
 CREATE TRIGGER trg_about_me_documents_updated_at
   BEFORE UPDATE ON about_me_documents
   FOR EACH ROW EXECUTE FUNCTION update_about_me_updated_at();
 
+DROP TRIGGER IF EXISTS trg_about_me_vector_ledger_updated_at ON about_me_vector_ledger;
 CREATE TRIGGER trg_about_me_vector_ledger_updated_at
   BEFORE UPDATE ON about_me_vector_ledger
   FOR EACH ROW EXECUTE FUNCTION update_about_me_updated_at();
