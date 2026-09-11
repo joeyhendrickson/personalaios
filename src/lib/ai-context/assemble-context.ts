@@ -61,6 +61,16 @@ function asList<T>(value: T[] | null | undefined): T[] {
   return Array.isArray(value) ? value : []
 }
 
+function formatUnfilteredAboutMeGuidance(
+  moduleContext: Array<{ moduleId?: string; recentHighlights?: string[] }> | null | undefined
+): string {
+  const aboutMe = (moduleContext ?? []).find((m) => m.moduleId === 'about-me')
+  const guidance = aboutMe?.recentHighlights?.find((line) =>
+    line.startsWith('ABOUT ME CONFIRMATION')
+  )
+  return guidance || ''
+}
+
 function minimalAssembledContext(): AssembledContext {
   return {
     systemContext:
@@ -505,6 +515,9 @@ async function assembleAIContextFromSources(
 
   const adjustmentsPrompt = formatContextAdjustmentsPrompt(parsedAdjustments)
   if (adjustmentsPrompt) parts.push(adjustmentsPrompt)
+
+  const aboutMeGuidance = formatUnfilteredAboutMeGuidance(moduleContext)
+  if (aboutMeGuidance) parts.push(aboutMeGuidance)
 
   parts.push(formatModuleContextForPrompt(modulesForPrompt))
   parts.push(formatCrossModuleInsightsForPrompt(crossForPrompt))

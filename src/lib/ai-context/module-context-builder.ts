@@ -2,6 +2,7 @@
  * Deterministic extractors: turn raw module rows into Advisor-ready summaries.
  * Includes objective facts and subjective user-provided content.
  */
+import { formatAboutMeConfirmationGuidance } from '@/lib/about-me/confirmation'
 import type { ModuleContextSummary } from '@/types/context-cache'
 import type { BudgetContextData, RawUserData } from './fetch-user-data'
 import { getModuleCategories } from './module-mappings'
@@ -526,11 +527,13 @@ function extractAboutMe(moduleId: string, data: Record<string, unknown[]>): Modu
     typeof profile?.confirmed_interaction_count === 'number'
       ? Number(profile.confirmed_interaction_count)
       : 0
-  if (confidence >= 0.9) {
-    summary.recentHighlights.push(
-      `ABOUT ME HIGH CONFIDENCE (${Math.round(confidence * 100)}%): naturally check one stored attribute against what they are saying. Do not quiz them. Confirmed matching Advisor turns: ${confirmations}/10.`
-    )
-  }
+  const confirmationGuidance = formatAboutMeConfirmationGuidance({
+    personalityConfidence: confidence,
+    confirmationCount: confirmations,
+    attributes: attributeNames,
+    myersBriggs: typeof profile?.myers_briggs === 'string' ? profile.myers_briggs : null,
+  })
+  if (confirmationGuidance) summary.recentHighlights.push(confirmationGuidance)
   if (typeof profile?.myers_briggs === 'string' && profile.myers_briggs) {
     summary.objectiveFacts.push(
       `Myers-Briggs assumption after confirmed chats: ${str(profile.myers_briggs, 8)}`

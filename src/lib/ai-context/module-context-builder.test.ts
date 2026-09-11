@@ -82,7 +82,7 @@ describe('buildModuleSummaryForModule about-me', () => {
     expect(summary.objectiveFacts.some((fact) => fact.includes('Capricorn'))).toBe(true)
     expect(summary.subjectiveNotes.some((note) => note.includes('long-game'))).toBe(true)
     expect(summary.recentHighlights.some((h) => h.includes('steadfast'))).toBe(true)
-    expect(summary.recentHighlights.some((h) => h.includes('HIGH CONFIDENCE'))).toBe(true)
+    expect(summary.recentHighlights.some((h) => h.includes('ABOUT ME CONFIRMATION'))).toBe(true)
   })
 })
 

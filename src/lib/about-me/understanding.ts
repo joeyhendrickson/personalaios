@@ -1,4 +1,10 @@
-export const CONFIRMATIONS_FOR_MYERS_BRIGGS = 10
+import {
+  canUnlockMyersBriggs,
+  canUnlockRecommendations,
+  CONFIRMATIONS_FOR_UNLOCK,
+} from './confirmation'
+
+export const CONFIRMATIONS_FOR_MYERS_BRIGGS = CONFIRMATIONS_FOR_UNLOCK
 
 export type UnderstandingLevel = 'building' | 'basic' | 'advanced' | 'deep'
 
@@ -148,10 +154,13 @@ export function computeUnderstanding(signals: UnderstandingSignals): Understandi
     confirmationCount: signals.confirmationCount,
     confirmationsNeeded: CONFIRMATIONS_FOR_MYERS_BRIGGS,
     personalityConfidence: signals.personalityConfidence,
-    myersBriggsUnlocked: signals.confirmationCount >= CONFIRMATIONS_FOR_MYERS_BRIGGS,
-    recommendationsUnlocked:
-      signals.confirmationCount >= CONFIRMATIONS_FOR_MYERS_BRIGGS &&
-      (signals.personalityConfidence >= 0.9 ||
-        (signals.totalWords >= 800 && signals.documentCount >= 2)),
+    myersBriggsUnlocked: canUnlockMyersBriggs({
+      confirmationCount: signals.confirmationCount,
+      personalityConfidence: signals.personalityConfidence,
+    }),
+    recommendationsUnlocked: canUnlockRecommendations({
+      confirmationCount: signals.confirmationCount,
+      personalityConfidence: signals.personalityConfidence,
+    }),
   }
 }

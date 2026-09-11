@@ -50,7 +50,7 @@ Return JSON:
   "songs": [{"title": "", "artist": "", "why": ""}]
 }
 
-Give exactly 3 books, 3 movies, and 5 songs that a 90% confident match would enjoy. Prefer well-known titles.`,
+Give exactly 3 books with titles and authors, 3 movies you are at least 90% confident they would enjoy, and 5 songs with artists. Prefer well-known titles. If you are not that confident, still pick the closest matches and say so in why.`,
         },
       ],
       temperature: 0.4,

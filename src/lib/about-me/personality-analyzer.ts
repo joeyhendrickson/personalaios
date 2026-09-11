@@ -242,6 +242,7 @@ ${combined}`,
           sourceTypes,
           attributeCount: mergedAttributes.length,
           zodiacResolved: Boolean(zodiac.sign),
+          hasNarrativeSummary: true,
         }),
         zodiac_notes: str(parsed.zodiac_notes) || fallback.zodiac_notes,
       }

@@ -378,12 +378,24 @@ export default function AboutMeModulePage() {
         <div className="bg-white rounded-lg border border-gray-200 p-5 space-y-3">
           <h2 className="font-semibold text-gray-900">Myers-Briggs and taste unlocks</h2>
           <p className="text-sm text-gray-600">
-            After 10 Advisor conversations that match your About Me reading, LifeStacks estimates a
-            Myers-Briggs type and suggests books, movies, and songs.
+            When the personality reading is at least 90% confident, the Advisor tests those
+            assumptions in conversation. After 10 matching chats — and not before — About Me
+            estimates a Myers-Briggs type plus 3 books, 3 movies, and 5 songs.
           </p>
           <p className="text-sm text-gray-800">
             Matching conversations: {profile?.confirmed_interaction_count ?? 0} / 10
+            {typeof profile?.personality_confidence === 'number'
+              ? ` · profile ${Math.round(profile.personality_confidence * 100)}%`
+              : ''}
           </p>
+          <div className="h-2 rounded-full bg-gray-200 overflow-hidden">
+            <div
+              className="h-full bg-amber-500"
+              style={{
+                width: `${Math.min(100, ((profile?.confirmed_interaction_count ?? 0) / 10) * 100)}%`,
+              }}
+            />
+          </div>
           {understanding?.myersBriggsUnlocked && profile?.myers_briggs ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-2">
               <p className="text-lg font-semibold text-amber-950">{profile.myers_briggs}</p>

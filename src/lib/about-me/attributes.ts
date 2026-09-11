@@ -113,12 +113,15 @@ export function estimatePersonalityConfidence(input: {
   sourceTypes: number
   attributeCount: number
   zodiacResolved: boolean
+  hasNarrativeSummary?: boolean
 }): number {
-  const wordScore = 1 - Math.exp(-(input.totalWords || 0) / 2500)
+  const wordScore = 1 - Math.exp(-(input.totalWords || 0) / 2000)
   const docScore = Math.min((input.documentCount || 0) / 4, 1)
   const diversity = Math.min((input.sourceTypes || 0) / 3, 1)
   const attr = Math.min((input.attributeCount || 0) / 6, 1)
-  const zodiacBonus = input.zodiacResolved ? 0.05 : 0
-  const raw = 0.35 * wordScore + 0.25 * docScore + 0.2 * diversity + 0.2 * attr + zodiacBonus
+  const summaryBonus = input.hasNarrativeSummary ? 0.1 : 0
+  const zodiacBonus = input.zodiacResolved ? 0.04 : 0
+  const raw =
+    0.32 * wordScore + 0.22 * docScore + 0.16 * diversity + 0.2 * attr + summaryBonus + zodiacBonus
   return Math.round(Math.min(0.97, Math.max(0.12, raw)) * 100) / 100
 }
