@@ -1,7 +1,7 @@
 import { normalizeAiCostUsdForDisplay } from '@/lib/ai/format-ai-cost-usd'
 
-/** User-facing AI cost display multiplier (not shown in UI). */
-export const AI_COST_USER_DISPLAY_MULTIPLIER = 3
+/** User-facing charge = estimated token cost × this factor. */
+export const AI_COST_USER_DISPLAY_MULTIPLIER = 4
 
 export const AI_COST_PAYPAL_PAYEE_EMAIL = 'joeyhendrickson@me.com'
 
