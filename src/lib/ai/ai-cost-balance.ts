@@ -55,6 +55,7 @@ export async function getUserAiCostBalance(client: SupabaseClient, userId: strin
     fetchUserAiCostPayments(client, userId),
   ])
 
+  // Estimated token USD × 4, minus completed AI-cost payments.
   const estimatedTotalUsd = applyAiCostUserDisplayMarkup(summary.totalCostUsd) ?? 0
   const paidTotalUsd = sumCompletedAiCostPayments(payments)
   const amountDueUsd = roundUsd(Math.max(0, estimatedTotalUsd - paidTotalUsd))
