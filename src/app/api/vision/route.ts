@@ -4,6 +4,15 @@ import {
   computeGoalsSignature,
   goalsHaveNewAdditionsSinceSignature,
 } from '@/lib/vision/goals-signature'
+import {
+  paintAndStoreVisionImage,
+  persistVisionImageFields,
+  resolveStoredVisionImageUrl,
+} from '@/lib/vision/paint-vision-image'
+import { loadUserVisionRow } from '@/lib/vision/user-vision-row'
+
+export const runtime = 'nodejs'
+export const maxDuration = 180
 
 async function loadGoalsSignature(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -30,11 +39,7 @@ export async function GET() {
   } = await supabase.auth.getUser()
   if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: row } = await supabase
-    .from('user_vision')
-    .select('vision_statement, goals_signature, updated_at')
-    .eq('user_id', user.id)
-    .maybeSingle()
+  const row = await loadUserVisionRow(supabase, user.id)
 
   const { signature, goals, hasGoals, activeGoalCount } = await loadGoalsSignature(
     supabase,
@@ -62,8 +67,14 @@ export async function GET() {
     storedSignature !== null &&
     goalsHaveNewAdditionsSinceSignature(storedSignature, goals)
 
+  const visionImageUrl =
+    row?.vision_image_url ||
+    (visionStatement ? await resolveStoredVisionImageUrl(user.id) : null) ||
+    null
+
   return NextResponse.json({
     vision_statement: visionStatement,
+    vision_image_url: visionImageUrl,
     updated_at: row?.updated_at ?? null,
     has_goals: hasGoals,
     active_goal_count: activeGoalCount,
@@ -96,10 +107,12 @@ export async function POST(request: NextRequest) {
   // Align the saved vision to the current goals state.
   const { signature } = await loadGoalsSignature(supabase, user.id)
 
+  const existing = await loadUserVisionRow(supabase, user.id)
+  const trimmed = visionStatement.trim()
   const { error } = await supabase.from('user_vision').upsert(
     {
       user_id: user.id,
-      vision_statement: visionStatement.trim(),
+      vision_statement: trimmed,
       goals_signature: signature,
       updated_at: new Date().toISOString(),
     },
@@ -110,9 +123,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
+  let visionImageUrl = existing?.vision_image_url ?? null
+  const statementChanged = existing?.vision_image_source?.trim() !== trimmed
+  if (!visionImageUrl || statementChanged) {
+    const painted = await paintAndStoreVisionImage({
+      userId: user.id,
+      statement: trimmed,
+      route: '/api/vision',
+    })
+    if (painted) {
+      visionImageUrl = painted.imageUrl
+      await persistVisionImageFields(supabase, user.id, {
+        vision_image_url: painted.imageUrl,
+        vision_image_source: trimmed,
+        vision_image_prompt: painted.prompt,
+      })
+    }
+  }
+
   return NextResponse.json({
     success: true,
-    vision_statement: visionStatement.trim(),
+    vision_statement: trimmed,
+    vision_image_url: visionImageUrl,
     needs_update: false,
   })
 }

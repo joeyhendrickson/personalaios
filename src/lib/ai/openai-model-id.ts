@@ -3,7 +3,7 @@
  * `gpt-6.1-sol`. Override with env **`OPENAI_MODEL`**.
  *
  * Spoken chat (mic / TTS) uses **`gpt-realtime-2.1`**.
- * All image generation and edits use **`gpt-image-2`**.
+ * All image generation and edits use **`gpt-image-2.5-sunburst`**.
  * Embeddings stay on the embedding models.
  *
  * If the API returns **`model_not_found`**, this key is tied to your OpenAI **Project** (the id in the
@@ -13,7 +13,7 @@
 export const OPENAI_DEFAULT_CHAT_MODEL_ID = 'gpt-6.1-sol' as const
 export const OPENAI_FALLBACK_CHAT_MODEL_ID = OPENAI_DEFAULT_CHAT_MODEL_ID
 export const OPENAI_REALTIME_MODEL_ID = 'gpt-realtime-2.1' as const
-export const OPENAI_IMAGE_MODEL_ID = 'gpt-image-2' as const
+export const OPENAI_IMAGE_MODEL_ID = 'gpt-image-2.5-sunburst' as const
 
 export function resolveOpenAIModelId(): string {
   return process.env.OPENAI_MODEL?.trim() || OPENAI_DEFAULT_CHAT_MODEL_ID

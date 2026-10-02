@@ -89,8 +89,11 @@ export async function POST(request: NextRequest) {
       plan = await generateOnboardingPlan(planInput)
     }
 
+    const visionImageUrl =
+      typeof raw.vision_image_url === 'string' ? raw.vision_image_url.trim() : ''
     const { counts, errors: commitErrors } = await commitOnboardingPlan(supabase, user.id, plan, {
       visionStatement: planInput.visionStatement,
+      visionImageUrl: visionImageUrl || undefined,
       lifePlanSummary: planInput.lifePlanSummary ?? plan.life_plan_summary,
       isNewUser: is_new_user,
       overwriteVision: is_new_user,

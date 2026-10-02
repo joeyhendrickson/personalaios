@@ -42,6 +42,27 @@ import { useUnderstanding } from '@/components/about-me/use-understanding'
 import { localizeModule } from '@/lib/i18n/module-catalog'
 import { AppShell } from '@/components/layout/app-shell'
 
+type ModuleNeed =
+  | 'find-direction'
+  | 'handle-money'
+  | 'get-healthier'
+  | 'stay-on-track'
+  | 'connect'
+  | 'feel-lighter'
+  | 'write-reflect'
+  | 'see-progress'
+
+const MODULE_NEEDS: ModuleNeed[] = [
+  'find-direction',
+  'handle-money',
+  'get-healthier',
+  'stay-on-track',
+  'connect',
+  'feel-lighter',
+  'write-reflect',
+  'see-progress',
+]
+
 interface Module {
   id: string
   title: string
@@ -50,7 +71,8 @@ interface Module {
   icon: React.ReactNode
   status: 'available' | 'installed' | 'premium'
   features: string[]
-  complexity: 'beginner' | 'intermediate' | 'advanced'
+  /** What the user needs or wants to do right now. */
+  need: ModuleNeed
 }
 
 interface InstalledModule {
@@ -84,7 +106,7 @@ const modules: Module[] = [
     icon: <TrendingUp className="h-8 w-8" />,
     status: 'available',
     features: ['Stock Analysis', 'Pattern Detection', 'AI Predictions', 'Risk Management'],
-    complexity: 'advanced',
+    need: 'handle-money',
   },
   {
     id: 'budget-optimizer',
@@ -95,7 +117,7 @@ const modules: Module[] = [
     icon: <DollarSign className="h-8 w-8" />,
     status: 'available',
     features: ['Expense Tracking', 'Budget Analysis', 'Savings Goals', 'Investment Advice'],
-    complexity: 'advanced',
+    need: 'handle-money',
   },
   {
     id: 'grocery-optimizer',
@@ -110,7 +132,7 @@ const modules: Module[] = [
       'Store Recommendations',
       'Savings Optimization',
     ],
-    complexity: 'beginner',
+    need: 'handle-money',
   },
   {
     id: 'ai-coach',
@@ -120,7 +142,7 @@ const modules: Module[] = [
     icon: <Brain className="h-8 w-8" />,
     status: 'available',
     features: ['Goal Setting', 'Motivation', 'Habit Tracking', 'Progress Analysis'],
-    complexity: 'beginner',
+    need: 'find-direction',
   },
   {
     id: 'fitness-tracker',
@@ -131,7 +153,7 @@ const modules: Module[] = [
     icon: <Activity className="h-8 w-8" />,
     status: 'available',
     features: ['Workout Plans', 'Progress Tracking', 'Nutrition Analysis', 'Recovery Monitoring'],
-    complexity: 'intermediate',
+    need: 'get-healthier',
   },
   {
     id: 'relationship-manager',
@@ -147,7 +169,7 @@ const modules: Module[] = [
       'Reminder System',
       'Relationship Insights',
     ],
-    complexity: 'advanced',
+    need: 'connect',
   },
   {
     id: 'dating-manager',
@@ -163,7 +185,7 @@ const modules: Module[] = [
       'Photo & Connection Analysis',
       'Date Idea Recommendations',
     ],
-    complexity: 'advanced',
+    need: 'connect',
   },
   {
     id: 'calendar-ai',
@@ -174,7 +196,7 @@ const modules: Module[] = [
     icon: <Calendar className="h-8 w-8" />,
     status: 'available',
     features: ['Google Calendar sync', 'AI scheduling', 'Editable time slots', 'Recurring habits'],
-    complexity: 'beginner',
+    need: 'stay-on-track',
   },
   {
     id: 'analytics-dashboard',
@@ -184,7 +206,7 @@ const modules: Module[] = [
     icon: <BarChart3 className="h-8 w-8" />,
     status: 'premium',
     features: ['Data Visualization', 'Trend Analysis', 'Predictive Insights', 'Custom Reports'],
-    complexity: 'beginner',
+    need: 'see-progress',
   },
   {
     id: 'focus-enhancer',
@@ -200,7 +222,7 @@ const modules: Module[] = [
       'Digital Wellness',
       'Habit Building',
     ],
-    complexity: 'intermediate',
+    need: 'stay-on-track',
   },
   {
     id: 'dream-catcher',
@@ -217,7 +239,7 @@ const modules: Module[] = [
       'Vision Creation',
       'Goal Generation',
     ],
-    complexity: 'advanced',
+    need: 'find-direction',
   },
   {
     id: 'narrative-integration',
@@ -236,7 +258,7 @@ const modules: Module[] = [
       'Future Reorientation',
       'Closure Summary',
     ],
-    complexity: 'advanced',
+    need: 'feel-lighter',
   },
   {
     id: 'rewards-self-care',
@@ -253,7 +275,7 @@ const modules: Module[] = [
       'Redeemed history',
       'Custom milestones',
     ],
-    complexity: 'beginner',
+    need: 'feel-lighter',
   },
   {
     id: 'gratitude-journal',
@@ -271,7 +293,7 @@ const modules: Module[] = [
       'Points Rewards',
       'AI Context Integration',
     ],
-    complexity: 'beginner',
+    need: 'feel-lighter',
   },
   {
     id: 'about-me',
@@ -289,7 +311,7 @@ const modules: Module[] = [
       'Understanding meter',
       'Advisor personality RAG',
     ],
-    complexity: 'beginner',
+    need: 'write-reflect',
   },
   {
     id: 'write-in-my-voice',
@@ -307,7 +329,7 @@ const modules: Module[] = [
       'Cross-Module Context',
       'RAG Voice Corpus',
     ],
-    complexity: 'intermediate',
+    need: 'write-reflect',
   },
   {
     id: 'sobriety-tracker',
@@ -327,7 +349,7 @@ const modules: Module[] = [
       'Budget Master bar scan',
       'I Am Present rumination link',
     ],
-    complexity: 'intermediate',
+    need: 'feel-lighter',
   },
 ]
 
@@ -656,6 +678,7 @@ function scoreModule(module: Module, query: string, tokens: string[]): number {
   if (tokens.length === 0) return 0
   const features = module.features.join(' ')
   const keywords = (MODULE_KEYWORDS[module.id] || []).join(' ')
+  const needLabel = NEED_SEARCH_LABELS[module.need]
 
   let score = 0
   score += fieldScore(tokens, module.title, 12, 6)
@@ -663,6 +686,7 @@ function scoreModule(module: Module, query: string, tokens: string[]): number {
   score += fieldScore(tokens, features, 5, 3)
   score += fieldScore(tokens, module.category, 4, 2)
   score += fieldScore(tokens, module.description, 3, 2)
+  score += fieldScore(tokens, needLabel, 5, 3)
 
   const q = query.trim().toLowerCase()
   if (q.length > 1) {
@@ -670,6 +694,17 @@ function scoreModule(module: Module, query: string, tokens: string[]): number {
     else if (module.description.toLowerCase().includes(q)) score += 4
   }
   return score
+}
+
+const NEED_SEARCH_LABELS: Record<ModuleNeed, string> = {
+  'find-direction': 'find direction plan vision goals',
+  'handle-money': 'handle money budget spend save invest',
+  'get-healthier': 'get healthier fitness workout body energy',
+  'stay-on-track': 'stay on track focus schedule calendar',
+  connect: 'connect date relationship people',
+  'feel-lighter': 'feel lighter reset process recover self-care',
+  'write-reflect': 'write reflect voice about me',
+  'see-progress': 'see progress review metrics',
 }
 
 const categories = [
@@ -688,11 +723,11 @@ export default function ModulesPage() {
   const understanding = useUnderstanding()
   const localizedModules = modules.map((module) => localizeModule(module, language))
   const translateCategory = (category: string) => t(`modules.category.${category}`)
-  const translateComplexity = (complexity: string) => t(`modules.complexity.${complexity}`)
+  const translateNeed = (need: string) => t(`modules.need.${need}`)
   const translateStatus = (status: string) => t(`modules.status.${status}`)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All')
-  const [selectedComplexity, setSelectedComplexity] = useState('All')
+  const [selectedNeed, setSelectedNeed] = useState('All')
   const [installedModules, setInstalledModules] = useState<InstalledModule[]>([])
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
@@ -821,10 +856,9 @@ export default function ModulesPage() {
       module.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       module.description.toLowerCase().includes(searchTerm.toLowerCase())
     const matchesCategory = selectedCategory === 'All' || module.category === selectedCategory
-    const matchesComplexity =
-      selectedComplexity === 'All' || module.complexity === selectedComplexity
+    const matchesNeed = selectedNeed === 'All' || module.need === selectedNeed
 
-    return matchesSearch && matchesCategory && matchesComplexity
+    return matchesSearch && matchesCategory && matchesNeed
   }
 
   // Show the most frequently opened life hacks first, falling back to most
@@ -854,9 +888,8 @@ export default function ModulesPage() {
     ? localizedModules
         .filter((module) => {
           const matchesCategory = selectedCategory === 'All' || module.category === selectedCategory
-          const matchesComplexity =
-            selectedComplexity === 'All' || module.complexity === selectedComplexity
-          return matchesCategory && matchesComplexity
+          const matchesNeed = selectedNeed === 'All' || module.need === selectedNeed
+          return matchesCategory && matchesNeed
         })
         .map((module) => ({ module, score: scoreModule(module, searchTerm, queryTokens) }))
         .filter((entry) => entry.score > 0)
@@ -877,14 +910,24 @@ export default function ModulesPage() {
     }
   }
 
-  const getComplexityColor = (complexity: string) => {
-    switch (complexity) {
-      case 'beginner':
-        return 'text-green-600 bg-green-100'
-      case 'intermediate':
-        return 'text-yellow-600 bg-yellow-100'
-      case 'advanced':
-        return 'text-red-600 bg-red-100'
+  const getNeedColor = (need: string) => {
+    switch (need) {
+      case 'find-direction':
+        return 'text-purple-700 bg-purple-100'
+      case 'handle-money':
+        return 'text-emerald-700 bg-emerald-100'
+      case 'get-healthier':
+        return 'text-sky-700 bg-sky-100'
+      case 'stay-on-track':
+        return 'text-indigo-700 bg-indigo-100'
+      case 'connect':
+        return 'text-rose-700 bg-rose-100'
+      case 'feel-lighter':
+        return 'text-amber-800 bg-amber-100'
+      case 'write-reflect':
+        return 'text-teal-700 bg-teal-100'
+      case 'see-progress':
+        return 'text-slate-700 bg-slate-100'
       default:
         return 'text-gray-600 bg-gray-100'
     }
@@ -934,9 +977,9 @@ export default function ModulesPage() {
 
         <div className="flex items-center justify-between mb-4">
           <span
-            className={`px-2 py-1 text-xs font-medium rounded-full ${getComplexityColor(module.complexity)}`}
+            className={`px-2 py-1 text-xs font-medium rounded-full ${getNeedColor(module.need)}`}
           >
-            {translateComplexity(module.complexity)}
+            {translateNeed(module.need)}
           </span>
           <span className="text-xs text-gray-500">
             {t('modules.featureCount', { count: module.features.length })}
@@ -1066,17 +1109,19 @@ export default function ModulesPage() {
                 </select>
               </div>
 
-              {/* Complexity Filter */}
               <div className="flex items-center space-x-2">
                 <select
-                  value={selectedComplexity}
-                  onChange={(e) => setSelectedComplexity(e.target.value)}
+                  aria-label={t('modules.needFilter')}
+                  value={selectedNeed}
+                  onChange={(e) => setSelectedNeed(e.target.value)}
                   className="px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
-                  <option value="All">{t('modules.complexity.all')}</option>
-                  <option value="beginner">{t('modules.complexity.beginner')}</option>
-                  <option value="intermediate">{t('modules.complexity.intermediate')}</option>
-                  <option value="advanced">{t('modules.complexity.advanced')}</option>
+                  <option value="All">{t('modules.need.all')}</option>
+                  {MODULE_NEEDS.map((need) => (
+                    <option key={need} value={need}>
+                      {t(`modules.need.${need}`)}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -1123,9 +1168,9 @@ export default function ModulesPage() {
 
                       <div className="flex items-center justify-between mb-4">
                         <span
-                          className={`px-2 py-1 text-xs font-medium rounded-full ${getComplexityColor(module.complexity)}`}
+                          className={`px-2 py-1 text-xs font-medium rounded-full ${getNeedColor(module.need)}`}
                         >
-                          {translateComplexity(module.complexity)}
+                          {translateNeed(module.need)}
                         </span>
                         <span className="text-xs text-gray-500">
                           {t('modules.lastUsed')}{' '}
@@ -1318,9 +1363,9 @@ export default function ModulesPage() {
 
                     <div className="flex items-center justify-between mb-4">
                       <span
-                        className={`px-2 py-1 text-xs font-medium rounded-full ${getComplexityColor(module.complexity)}`}
+                        className={`px-2 py-1 text-xs font-medium rounded-full ${getNeedColor(module.need)}`}
                       >
-                        {translateComplexity(module.complexity)}
+                        {translateNeed(module.need)}
                       </span>
                       <span className="text-xs text-gray-500">
                         {t('modules.featureCount', { count: module.features.length })}

@@ -47,6 +47,7 @@ import {
   ShoppingCart,
 } from 'lucide-react'
 import WorkoutPlanModal from '@/components/fitness-tracker/WorkoutPlanModal'
+import { ExerciseDemoModal } from '@/components/fitness-tracker/exercise-demo-modal'
 import BiometricsSection, {
   type FitnessBiometricRow,
 } from '@/components/fitness-tracker/BiometricsSection'
@@ -3775,68 +3776,11 @@ export default function FitnessTrackerModule() {
         </div>
       )}
 
-      {/* Exercise Demonstration Modal */}
       {showExerciseModal && selectedExercise && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-xl font-semibold text-gray-900">{selectedExercise}</h3>
-                <button
-                  onClick={() => setShowExerciseModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <X className="h-6 w-6" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                {/* Exercise Image Placeholder */}
-                <div className="bg-gray-100 rounded-lg p-8 text-center">
-                  <ImageIcon className="h-16 w-16 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-600">
-                    Exercise demonstration image for "{selectedExercise}" would be displayed here.
-                  </p>
-                  <p className="text-sm text-gray-500 mt-2">
-                    This would show proper form and technique for performing the exercise.
-                  </p>
-                </div>
-
-                {/* Exercise Instructions */}
-                <div className="bg-blue-50 p-4 rounded-lg">
-                  <h4 className="font-medium text-gray-900 mb-2">How to Perform:</h4>
-                  <ul className="text-sm text-gray-700 space-y-1">
-                    <li>• Start in the proper position</li>
-                    <li>• Maintain good form throughout the movement</li>
-                    <li>• Control the weight/movement</li>
-                    <li>• Breathe properly during the exercise</li>
-                    <li>• Complete the full range of motion</li>
-                  </ul>
-                </div>
-
-                {/* Common Mistakes */}
-                <div className="bg-red-50 p-4 rounded-lg">
-                  <h4 className="font-medium text-gray-900 mb-2">Common Mistakes to Avoid:</h4>
-                  <ul className="text-sm text-gray-700 space-y-1">
-                    <li>• Using momentum instead of muscle control</li>
-                    <li>• Not completing the full range of motion</li>
-                    <li>• Holding your breath during the exercise</li>
-                    <li>• Using too much weight too soon</li>
-                  </ul>
-                </div>
-              </div>
-
-              <div className="mt-6 flex justify-end">
-                <button
-                  onClick={() => setShowExerciseModal(false)}
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-                >
-                  Got it!
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ExerciseDemoModal
+          exerciseName={selectedExercise}
+          onClose={() => setShowExerciseModal(false)}
+        />
       )}
     </div>
   )

@@ -295,7 +295,6 @@ Keep it natural and realistic for the timeframe (no exaggerated or cartoonish bo
         prompt,
         size: '1024x1536',
         quality: 'medium',
-        input_fidelity: 'high',
       })
       b64 = result.data?.[0]?.b64_json
     } catch (e: unknown) {
@@ -318,7 +317,6 @@ Keep it natural and realistic for the timeframe (no exaggerated or cartoonish bo
             prompt,
             size: '1024x1536',
             quality: 'medium',
-            input_fidelity: 'high',
           })
           b64 = result.data?.[0]?.b64_json
           if (b64) {

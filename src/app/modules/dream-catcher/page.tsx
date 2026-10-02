@@ -82,6 +82,8 @@ interface AssessmentData {
   dreams_discovered?: string[]
   vision_statement?: string
   vision_accepted?: boolean
+  vision_image_url?: string
+  vision_image_source?: string
   intake_path?: DreamCatcherPath
   life_plan_summary?: string
   person_summary?: PersonSummary
@@ -157,6 +159,8 @@ function DreamCatcherModuleContent() {
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [visionAccepted, setVisionAccepted] = useState(false)
+  const [paintingVision, setPaintingVision] = useState(false)
+  const paintingVisionRef = useRef(false)
   const [intakePath, setIntakePath] = useState<DreamCatcherPath | null>(null)
   const [showExitWarning, setShowExitWarning] = useState(false)
   const [exitHasProgress, setExitHasProgress] = useState(false)
@@ -625,6 +629,49 @@ function DreamCatcherModuleContent() {
     }
     hadPaintedVisionRef.current = has
   }, [assessmentData.vision_statement])
+
+  useEffect(() => {
+    const statement = assessmentData.vision_statement?.trim()
+    if (!statement) return
+    if (assessmentData.vision_image_url && assessmentData.vision_image_source === statement) return
+    if (paintingVisionRef.current) return
+
+    const dreams = assessmentData.dreams_discovered || []
+    paintingVisionRef.current = true
+    setPaintingVision(true)
+    void fetch('/api/vision/image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        vision_statement: statement,
+        dreams,
+        persist: false,
+      }),
+    })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}))
+        if (!res.ok || typeof json.image_url !== 'string') return
+        setAssessmentData((prev) => {
+          if (prev.vision_statement?.trim() !== statement) return prev
+          return {
+            ...prev,
+            vision_image_url: json.image_url,
+            vision_image_source: statement,
+          }
+        })
+      })
+      .catch((error) => {
+        console.error('Failed to paint Dream Catcher vision:', error)
+      })
+      .finally(() => {
+        paintingVisionRef.current = false
+        setPaintingVision(false)
+      })
+  }, [
+    assessmentData.vision_statement,
+    assessmentData.vision_image_url,
+    assessmentData.vision_image_source,
+  ])
 
   const loadDashboardPreview = async (data: AssessmentData): Promise<OnboardingPlan | null> => {
     if (!data.goals_generated || data.goals_generated.length === 0) return null
@@ -1360,8 +1407,16 @@ function DreamCatcherModuleContent() {
               dreams={assessmentData.dreams_discovered}
               accepted={visionAccepted}
               busy={isLoading}
+              imageUrl={assessmentData.vision_image_url}
+              imageLoading={paintingVision}
               onChange={(next) =>
-                setAssessmentData((prev) => ({ ...prev, vision_statement: next }))
+                setAssessmentData((prev) => ({
+                  ...prev,
+                  vision_statement: next,
+                  ...(next.trim() === prev.vision_image_source
+                    ? {}
+                    : { vision_image_url: undefined, vision_image_source: undefined }),
+                }))
               }
               onKeep={handleKeepVision}
               onRefine={handleRefineVision}

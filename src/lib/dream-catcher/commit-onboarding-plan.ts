@@ -3,6 +3,8 @@ import { commitProposal, type CommitContext } from '@/lib/assistant/commit-propo
 import type { ActionProposalRow } from '@/lib/assistant/proposal-schemas'
 import type { OnboardingPlan } from '@/lib/dream-catcher/generate-onboarding-plan'
 import { computeGoalsSignature } from '@/lib/vision/goals-signature'
+import { uploadGeneratedPng } from '@/lib/ai/generate-and-store-image'
+import { visionCanonicalStoragePath } from '@/lib/vision/paint-vision-image'
 
 const HIERARCHY_ORDER = { create_goal: 0, create_project: 1, create_task: 2 } as const
 
@@ -12,6 +14,7 @@ function norm(title: string) {
 
 export type CommitOnboardingPlanOptions = {
   visionStatement?: string
+  visionImageUrl?: string
   lifePlanSummary?: string
   isNewUser?: boolean
   overwriteVision?: boolean
@@ -266,15 +269,42 @@ export async function commitOnboardingPlan(
         .from('goals')
         .select('id, title, status')
         .eq('user_id', userId)
-      await supabase.from('user_vision').upsert(
+      const imageUrl = options.visionImageUrl?.trim() || undefined
+      const base = {
+        user_id: userId,
+        vision_statement: visionStatement!.slice(0, 2000),
+        goals_signature: computeGoalsSignature(currentGoals || []),
+        updated_at: new Date().toISOString(),
+      }
+      const withImage = await supabase.from('user_vision').upsert(
         {
-          user_id: userId,
-          vision_statement: visionStatement!.slice(0, 2000),
-          goals_signature: computeGoalsSignature(currentGoals || []),
-          updated_at: new Date().toISOString(),
+          ...base,
+          ...(imageUrl
+            ? {
+                vision_image_url: imageUrl,
+                vision_image_source: visionStatement!.slice(0, 2000),
+              }
+            : {}),
         },
         { onConflict: 'user_id' }
       )
+      if (withImage.error && imageUrl) {
+        await supabase.from('user_vision').upsert(base, { onConflict: 'user_id' })
+      }
+      if (imageUrl) {
+        try {
+          const imageRes = await fetch(imageUrl)
+          if (imageRes.ok) {
+            await uploadGeneratedPng(
+              visionCanonicalStoragePath(userId),
+              Buffer.from(await imageRes.arrayBuffer()),
+              true
+            )
+          }
+        } catch (imageCopyErr) {
+          console.warn('[vision] could not copy painted image to dashboard:', imageCopyErr)
+        }
+      }
     } catch (visionErr) {
       console.error('Failed to persist vision during onboarding commit:', visionErr)
     }
