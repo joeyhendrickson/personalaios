@@ -355,7 +355,7 @@ export default function AiUsageReceiptPage() {
               <Label htmlFor="mdl">Model</Label>
               <Input
                 id="mdl"
-                placeholder="e.g. gpt-5.6-luna"
+                placeholder="e.g. gpt-6.1-sol"
                 value={model}
                 onChange={(e) => {
                   setOffset(0)

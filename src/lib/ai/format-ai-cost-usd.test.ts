@@ -6,10 +6,10 @@ import {
 } from './format-ai-cost-usd'
 
 describe('normalizeAiCostUsdForDisplay', () => {
-  it('shifts stored fractional costs two decimal places', () => {
-    expect(normalizeAiCostUsdForDisplay(0.4392)).toBe(43.92)
-    expect(normalizeAiCostUsdForDisplay('0.4392')).toBe(43.92)
-    expect(normalizeAiCostUsdForDisplay(0.0012)).toBe(0.12)
+  it('rounds stored USD to cents without shifting magnitude', () => {
+    expect(normalizeAiCostUsdForDisplay(0.4392)).toBe(0.44)
+    expect(normalizeAiCostUsdForDisplay('0.4392')).toBe(0.44)
+    expect(normalizeAiCostUsdForDisplay(0.0012)).toBe(0)
   })
 
   it('returns null for missing or invalid values', () => {
@@ -34,8 +34,8 @@ describe('formatAiCostUsd', () => {
 describe('normalizeAiCostMapForDisplay', () => {
   it('normalizes each map entry', () => {
     expect(normalizeAiCostMapForDisplay({ chat: 0.4392, budget: 0.0015 })).toEqual({
-      chat: 43.92,
-      budget: 0.15,
+      chat: 0.44,
+      budget: 0,
     })
   })
 })

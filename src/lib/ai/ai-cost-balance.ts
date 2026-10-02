@@ -50,6 +50,7 @@ export async function getUserAiCostBalance(client: SupabaseClient, userId: strin
         limit: 1,
         offset: 0,
         includePerUser: false,
+        priceTokensAsSol: true,
       }
     ),
     fetchUserAiCostPayments(client, userId),

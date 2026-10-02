@@ -16,8 +16,13 @@ export type ModelPricing = {
 
 /** Keys are canonical model ids (no provider prefix). */
 export const OPENAI_MODEL_PRICING_USD_PER_1M: Record<string, ModelPricing> = {
-  // Default app model — update from https://openai.com/pricing when needed
+  // Default app model — https://developers.openai.com/api/docs/models/gpt-6.1-sol
   [OPENAI_DEFAULT_CHAT_MODEL_ID]: {
+    inputPer1M: 2.0,
+    cachedInputPer1M: 0.1,
+    outputPer1M: 10.0,
+  },
+  'gpt-5.6-luna': {
     inputPer1M: 0.2,
     cachedInputPer1M: 0.02,
     outputPer1M: 1.2,
@@ -78,6 +83,29 @@ export function stripOpenAIModelId(model: string): string {
 export function getOpenAIModelPricing(model: string): ModelPricing | null {
   const id = stripOpenAIModelId(model).toLowerCase()
   return OPENAI_MODEL_PRICING_USD_PER_1M[id] ?? null
+}
+
+/** Standard GPT-6.1 Sol API rates used by the user-facing AI usage feature. */
+export const SOL_INPUT_USD_PER_1M = 2
+export const SOL_OUTPUT_USD_PER_1M = 10
+
+/**
+ * Price logged tokens at GPT-6.1 Sol standard rates:
+ * $2.00 / 1M input and $10.00 / 1M output.
+ * If only total_tokens is present, treat that total as input.
+ */
+export function estimateSolTokenCostUsd(
+  inputTokens?: number | null,
+  outputTokens?: number | null,
+  totalTokens?: number | null
+): number {
+  let input = Math.max(0, Math.floor(Number(inputTokens) || 0))
+  const output = Math.max(0, Math.floor(Number(outputTokens) || 0))
+  if (input === 0 && output === 0) {
+    input = Math.max(0, Math.floor(Number(totalTokens) || 0))
+  }
+  const raw = (input * SOL_INPUT_USD_PER_1M + output * SOL_OUTPUT_USD_PER_1M) / 1_000_000
+  return Math.round(raw * 1_000_000) / 1_000_000
 }
 
 /**

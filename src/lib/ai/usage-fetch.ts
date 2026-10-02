@@ -6,6 +6,7 @@ import {
 import {
   summarizeUsageLogs,
   computeCacheSavingsUsd,
+  usageRowTokenCostUsd,
   type UsageLogRow,
   type UsageSummary,
 } from '@/lib/ai/usage-summary'
@@ -134,7 +135,13 @@ function normalizeUsageSummaryForDisplay(summary: UsageSummary): UsageSummary {
 export async function buildAiUsageResponse(
   client: SupabaseClient,
   filters: AiUsageQueryFilters,
-  options: { enforceUserId?: string; limit: number; offset: number; includePerUser?: boolean }
+  options: {
+    enforceUserId?: string
+    limit: number
+    offset: number
+    includePerUser?: boolean
+    priceTokensAsSol?: boolean
+  }
 ) {
   const [{ rows: summaryRows, truncated }, page] = await Promise.all([
     fetchAiUsageSummaryRows(client, filters, { enforceUserId: options.enforceUserId }),
@@ -145,8 +152,10 @@ export async function buildAiUsageResponse(
     }),
   ])
 
+  const priceTokensAsSol = options.priceTokensAsSol === true
   const baseSummary = summarizeUsageLogs(summaryRows, {
     includePerUser: options.includePerUser === true,
+    priceTokensAsSol,
   })
   const summary = {
     ...baseSummary,
@@ -159,8 +168,13 @@ export async function buildAiUsageResponse(
   }
 
   return {
-    logs: (page.data as Array<{ estimated_cost_usd?: number | null }>).map(
-      normalizeUsageLogForDisplay
+    logs: (page.data as Array<UsageLogRow & { estimated_cost_usd?: number | null }>).map((log) =>
+      normalizeUsageLogForDisplay({
+        ...log,
+        estimated_cost_usd: priceTokensAsSol
+          ? usageRowTokenCostUsd(log, { priceTokensAsSol: true })
+          : log.estimated_cost_usd,
+      })
     ),
     count: page.count,
     summary: normalizeUsageSummaryForDisplay(summary),

@@ -11,19 +11,19 @@ import {
 } from './openai-model-id'
 
 describe('OpenAI model ids', () => {
-  it('defaults chat to gpt-5.6-luna', () => {
-    expect(OPENAI_DEFAULT_CHAT_MODEL_ID).toBe('gpt-5.6-luna')
+  it('defaults chat to gpt-6.1-sol', () => {
+    expect(OPENAI_DEFAULT_CHAT_MODEL_ID).toBe('gpt-6.1-sol')
     const previous = process.env.OPENAI_MODEL
     delete process.env.OPENAI_MODEL
-    expect(resolveOpenAIModelId()).toBe('gpt-5.6-luna')
+    expect(resolveOpenAIModelId()).toBe('gpt-6.1-sol')
     if (previous !== undefined) process.env.OPENAI_MODEL = previous
   })
 
-  it('uses gpt-5.6-luna for generative fallbacks as well', () => {
+  it('uses gpt-6.1-sol for generative fallbacks as well', () => {
     const previous = process.env.OPENAI_FALLBACK_MODEL
     delete process.env.OPENAI_FALLBACK_MODEL
-    expect(OPENAI_FALLBACK_CHAT_MODEL_ID).toBe('gpt-5.6-luna')
-    expect(resolveOpenAIFallbackModelId()).toBe('gpt-5.6-luna')
+    expect(OPENAI_FALLBACK_CHAT_MODEL_ID).toBe('gpt-6.1-sol')
+    expect(resolveOpenAIFallbackModelId()).toBe('gpt-6.1-sol')
     if (previous !== undefined) process.env.OPENAI_FALLBACK_MODEL = previous
   })
 

@@ -1,6 +1,9 @@
 import { normalizeAiCostUsdForDisplay } from '@/lib/ai/format-ai-cost-usd'
 
-/** User-facing AI cost display multiplier (not shown in UI). */
+/**
+ * Hidden user-facing markup on real OpenAI token fees.
+ * 3 = about 300% of actual cost (e.g. $1.00 billed as $3.00).
+ */
 export const AI_COST_USER_DISPLAY_MULTIPLIER = 3
 
 export const AI_COST_PAYPAL_PAYEE_EMAIL = 'joeyhendrickson@me.com'

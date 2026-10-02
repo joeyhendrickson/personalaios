@@ -5,7 +5,7 @@ import { generateText } from 'ai'
 export async function GET(request: NextRequest) {
   try {
     // Test different models to see which ones work
-    const modelsToTest = ['gpt-5.6-luna']
+    const modelsToTest = ['gpt-6.1-sol']
 
     const results: { [key: string]: string } = {}
 

@@ -1,4 +1,8 @@
-import { getOpenAIModelPricing, stripOpenAIModelId } from '@/lib/ai/model-pricing'
+import {
+  estimateSolTokenCostUsd,
+  getOpenAIModelPricing,
+  stripOpenAIModelId,
+} from '@/lib/ai/model-pricing'
 
 export type UsageLogRow = {
   user_id?: string | null
@@ -52,9 +56,19 @@ function topCostEntry(costMap: Record<string, number>): { key: string; value: nu
   return best
 }
 
+export function usageRowTokenCostUsd(
+  row: UsageLogRow,
+  options?: { priceTokensAsSol?: boolean }
+): number {
+  if (options?.priceTokensAsSol) {
+    return estimateSolTokenCostUsd(row.input_tokens, row.output_tokens, row.total_tokens)
+  }
+  return num(row.estimated_cost_usd)
+}
+
 export function summarizeUsageLogs(
   rows: UsageLogRow[],
-  options?: { includePerUser?: boolean }
+  options?: { includePerUser?: boolean; priceTokensAsSol?: boolean }
 ): UsageSummary {
   let totalCostUsd = 0
   let totalInputTokens = 0
@@ -76,7 +90,7 @@ export function summarizeUsageLogs(
     totalCalls += 1
     if (String(r.status || '').toLowerCase() === 'failed') failedCalls += 1
 
-    const c = num(r.estimated_cost_usd)
+    const c = usageRowTokenCostUsd(r, options)
     totalCostUsd += c
 
     const it = Math.floor(num(r.input_tokens))

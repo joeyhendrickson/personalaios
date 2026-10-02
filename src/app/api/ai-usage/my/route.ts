@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
         limit,
         offset,
         includePerUser: false,
+        priceTokensAsSol: true,
       }),
       getUserAiCostBalance(admin, user.id),
     ])
