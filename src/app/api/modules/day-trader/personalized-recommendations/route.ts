@@ -183,7 +183,7 @@ Return ONLY a valid JSON array of 5 stock recommendations with this exact struct
           content: profileText,
         },
       ],
-      // gpt-5 models only support the default temperature and use
+      // Current OpenAI chat models only support the default temperature and use
       // max_completion_tokens (not max_tokens) on Chat Completions.
       max_completion_tokens: 1500,
     })

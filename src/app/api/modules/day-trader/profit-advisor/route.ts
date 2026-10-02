@@ -258,7 +258,7 @@ Provide REALISTIC and ACHIEVABLE trade recommendations based on the actual patte
           content: prompt,
         },
       ],
-      // NOTE: gpt-5 models only support the default temperature via Chat Completions.
+      // NOTE: current OpenAI chat models only support the default temperature via Chat Completions.
       // Passing a custom temperature returns a 400 and breaks this endpoint.
     })
 

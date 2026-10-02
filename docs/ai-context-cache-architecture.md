@@ -59,8 +59,8 @@
 
 ### Cost Strategy
 
-- **Summarization**: defaults to the same chat model as the app (`gpt-5-mini`, or `OPENAI_SUMMARIZATION_MODEL` to override)
-- **User-facing**: `gpt-5-mini` by default (or `OPENAI_MODEL`)
+- **Summarization**: defaults to the same chat model as the app (`gpt-6.1-sol`, or `OPENAI_SUMMARIZATION_MODEL` to override)
+- **User-facing**: `gpt-6.1-sol` by default (or `OPENAI_MODEL`)
 - Summarize once per day (or on manual refresh); reuse for many AI calls
 
 ---
