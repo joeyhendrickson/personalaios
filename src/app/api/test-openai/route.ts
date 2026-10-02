@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
       try {
         console.log(`Testing model: ${modelName}`)
         const result = await generateText({
-          model: openai(modelName),
+          model: openai.chat(modelName),
           messages: [
             {
               role: 'user',

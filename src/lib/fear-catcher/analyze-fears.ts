@@ -113,7 +113,7 @@ Return ONLY valid JSON (no markdown fences):
 
   try {
     const { text } = await generateText({
-      model: openai(resolveOpenAIModelId()),
+      model: openai.chat(resolveOpenAIModelId()),
       messages: [
         { role: 'system', content: 'Return only valid JSON. No markdown fences.' },
         { role: 'user', content: prompt },

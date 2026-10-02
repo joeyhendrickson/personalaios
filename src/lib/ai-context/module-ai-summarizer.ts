@@ -62,7 +62,7 @@ ${payload}`
 
   try {
     const result = await generateText({
-      model: openai(modelId),
+      model: openai.chat(modelId),
       messages: [
         { role: 'system', content: 'Return only a JSON array. No markdown.' },
         { role: 'user', content: prompt },

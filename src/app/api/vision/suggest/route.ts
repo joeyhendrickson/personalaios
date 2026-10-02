@@ -84,7 +84,7 @@ Write an updated vision statement that:
 Return ONLY the vision statement text. No quotes, no preamble, no markdown.`
 
     const { text } = await generateText({
-      model: openai(resolveOpenAIModelId()),
+      model: openai.chat(resolveOpenAIModelId()),
       messages: [
         { role: 'system', content: 'Return only the vision statement text.' },
         { role: 'user', content: prompt },

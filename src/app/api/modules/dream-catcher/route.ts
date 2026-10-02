@@ -279,7 +279,7 @@ RESPONSE FORMAT (JSON only):
 
   async function callModel(modelId: string) {
     const result = await generateText({
-      model: openai(modelId),
+      model: openai.chat(modelId),
       messages: [
         {
           role: 'system',

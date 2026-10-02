@@ -40,7 +40,7 @@ async function proposeGoalsFromVision(vision: Record<string, unknown>) {
 
   const modelId = resolveOpenAIModelId()
   const { text } = await generateText({
-    model: openai(modelId),
+    model: openai.chat(modelId),
     messages: [
       { role: 'system', content: 'Return only valid JSON. No extra text.' },
       { role: 'user', content: prompt },

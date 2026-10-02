@@ -292,7 +292,7 @@ ${moduleLines || 'No module data yet'}`
   const startMs = Date.now()
   try {
     const result = await generateText({
-      model: openai(modelId),
+      model: openai.chat(modelId),
       messages: [
         {
           role: 'system',
