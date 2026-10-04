@@ -13,19 +13,25 @@ export function GoogleCalendarAgenda({
   events,
   loading,
   error,
+  needsReconnect = false,
+  reconnecting = false,
   onPrevWeek,
   onNextWeek,
   onThisWeek,
   onRefresh,
+  onReconnect,
 }: {
   weekAnchor: Date
   events: GoogleCalendarEvent[]
   loading: boolean
   error: string
+  needsReconnect?: boolean
+  reconnecting?: boolean
   onPrevWeek: () => void
   onNextWeek: () => void
   onThisWeek: () => void
   onRefresh: () => void
+  onReconnect?: () => void
 }) {
   const { start, end } = localWeekRange(weekAnchor)
   const days = groupEventsByLocalDay(events, start)
@@ -78,9 +84,23 @@ export function GoogleCalendarAgenda({
         </div>
       </div>
 
-      {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
+      {error && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3">
+          <p className="text-sm text-amber-950">{error}</p>
+          {needsReconnect && onReconnect && (
+            <button
+              type="button"
+              onClick={onReconnect}
+              disabled={reconnecting}
+              className="mt-3 inline-flex items-center rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {reconnecting ? 'Opening Google…' : 'Reconnect Google Calendar'}
+            </button>
+          )}
+        </div>
+      )}
 
-      {loading && events.length === 0 ? (
+      {needsReconnect && events.length === 0 ? null : loading && events.length === 0 ? (
         <p className="text-sm text-gray-500 inline-flex items-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading Google Calendar events…

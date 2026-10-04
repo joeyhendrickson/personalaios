@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getGoogleCalendarOAuthDebug, isGoogleCalendarConfigured } from '@/lib/google-calendar'
 import { getCalendarConnection } from '@/lib/calendar/connection'
+import { googleCalendarScopeAllowsRead } from '@/lib/calendar/google-scopes'
 import { getRequestOrigin } from '@/lib/request-origin'
 
 export async function GET(request: NextRequest) {
@@ -17,11 +18,16 @@ export async function GET(request: NextRequest) {
     const configured = isGoogleCalendarConfigured()
     const connection = await getCalendarConnection(supabase, user.id)
 
+    const connected = Boolean(connection && connection.status === 'connected')
+    const storedScope = connection?.scope ?? null
+    const canReadEvents = !storedScope || googleCalendarScopeAllowsRead(storedScope)
+
     return NextResponse.json({
       configured,
-      connected: Boolean(connection && connection.status === 'connected'),
+      connected,
       status: connection?.status ?? null,
       connected_email: connection?.connected_email ?? null,
+      can_read_events: connected && canReadEvents,
       oauth: configured ? getGoogleCalendarOAuthDebug(origin) : null,
     })
   } catch (error) {

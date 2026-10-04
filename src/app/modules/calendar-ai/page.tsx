@@ -52,6 +52,7 @@ type CalendarStatus = {
   connected: boolean
   status: 'connected' | 'needs_reauth' | null
   connected_email: string | null
+  can_read_events?: boolean
   oauth?: {
     redirect_uri: string
     client_id_suffix: string | null
@@ -105,6 +106,7 @@ export default function LifestacksCalendarPage() {
   const [googleEvents, setGoogleEvents] = useState<GoogleCalendarEvent[]>([])
   const [eventsLoading, setEventsLoading] = useState(false)
   const [eventsError, setEventsError] = useState('')
+  const [eventsNeedReconnect, setEventsNeedReconnect] = useState(false)
 
   const loadStatus = useCallback(async () => {
     try {
@@ -142,12 +144,15 @@ export default function LifestacksCalendarPage() {
         if (!res.ok) {
           setGoogleEvents([])
           setEventsError(json.error || 'Could not load Google Calendar events.')
+          setEventsNeedReconnect(Boolean(json.needsReauth))
           if (json.needsReauth) await loadStatus()
           return
         }
+        setEventsNeedReconnect(false)
         setGoogleEvents(Array.isArray(json.events) ? json.events : [])
       } catch {
         setGoogleEvents([])
+        setEventsNeedReconnect(false)
         setEventsError('Could not load Google Calendar events.')
       } finally {
         setEventsLoading(false)
@@ -168,6 +173,7 @@ export default function LifestacksCalendarPage() {
     }
     setGoogleEvents([])
     setEventsError('')
+    setEventsNeedReconnect(false)
   }, [status?.connected, weekAnchor, loadEvents])
 
   // Handle redirect back from OAuth.
@@ -542,20 +548,43 @@ export default function LifestacksCalendarPage() {
                 </ul>
               </div>
             ) : status.connected ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Connected
-                </span>
-                {status.connected_email && (
-                  <span className="text-xs text-gray-500">{status.connected_email}</span>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Connected
+                  </span>
+                  {status.connected_email && (
+                    <span className="text-xs text-gray-500">{status.connected_email}</span>
+                  )}
+                  <button
+                    onClick={handleDisconnect}
+                    className="text-sm text-gray-500 hover:text-red-600 ml-auto"
+                  >
+                    Disconnect
+                  </button>
+                </div>
+                {(eventsNeedReconnect || status.can_read_events === false) && (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-3">
+                    <p className="text-sm text-amber-950">
+                      Google can receive events from LifeStacks, but this connection cannot read
+                      your week. Reconnect and allow calendar access to see what is already on your
+                      calendar.
+                    </p>
+                    <Button
+                      onClick={handleConnect}
+                      disabled={connecting}
+                      className="mt-3 bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      {connecting ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <LinkIcon className="h-4 w-4 mr-2" />
+                      )}
+                      Reconnect to show my week
+                    </Button>
+                  </div>
                 )}
-                <button
-                  onClick={handleDisconnect}
-                  className="text-sm text-gray-500 hover:text-red-600 ml-auto"
-                >
-                  Disconnect
-                </button>
               </div>
             ) : (
               <div className="space-y-3">
@@ -624,6 +653,9 @@ export default function LifestacksCalendarPage() {
               events={googleEvents}
               loading={eventsLoading}
               error={eventsError}
+              needsReconnect={eventsNeedReconnect || status.can_read_events === false}
+              reconnecting={connecting}
+              onReconnect={handleConnect}
               onPrevWeek={() =>
                 setWeekAnchor((current) => {
                   const next = new Date(current)

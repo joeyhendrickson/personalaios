@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getValidCalendarAccessToken } from '@/lib/calendar/connection'
 import { GoogleCalendarRequestError, listCalendarEvents } from '@/lib/google-calendar'
+import {
+  CALENDAR_READ_SCOPE_ERROR,
+  isInsufficientCalendarScopeError,
+} from '@/lib/calendar/google-scopes'
 
 function parseRange(value: string | null): Date | null {
   if (!value) return null
@@ -63,9 +67,13 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      const message = error instanceof Error ? error.message : 'Failed to load calendar events'
+      const rawMessage = error instanceof Error ? error.message : 'Failed to load calendar events'
+      const insufficient = isInsufficientCalendarScopeError(rawMessage)
+      const message = insufficient ? CALENDAR_READ_SCOPE_ERROR : rawMessage
       const needsReauth =
-        status === 403 || /insufficient|invalid credential|auth|reconnect/i.test(message)
+        insufficient ||
+        status === 403 ||
+        /insufficient|invalid credential|auth|reconnect/i.test(rawMessage)
       return NextResponse.json({ error: message, needsReauth }, { status: needsReauth ? 400 : 500 })
     }
   } catch (error) {

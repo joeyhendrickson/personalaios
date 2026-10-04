@@ -5,18 +5,15 @@ import {
   type GoogleCalendarEvent,
   type RawGoogleCalendarEvent,
 } from '@/lib/calendar/google-events'
+import { GOOGLE_CALENDAR_SCOPES } from '@/lib/calendar/google-scopes'
+
+export { GOOGLE_CALENDAR_SCOPES }
 
 /**
  * Google Calendar integration for Lifestacks Calendar.
  * Auth: Google OAuth 2.0. API: Google Calendar v3.
  * Reuses the shared GOOGLE_* OAuth client when dedicated calendar creds are absent.
  */
-
-export const GOOGLE_CALENDAR_SCOPES = [
-  'openid',
-  'https://www.googleapis.com/auth/userinfo.email',
-  'https://www.googleapis.com/auth/calendar.events',
-]
 
 function getClientId(): string | undefined {
   return process.env.GOOGLE_CALENDAR_CLIENT_ID || process.env.GOOGLE_CLIENT_ID
