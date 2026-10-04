@@ -1,12 +1,12 @@
 /** Scopes requested when connecting Google Calendar. */
-export const GOOGLE_CALENDAR_SCOPES = [
+export const GOOGLE_CALENDAR_SCOPES: string[] = [
   'openid',
   'https://www.googleapis.com/auth/userinfo.email',
   // Required to list / see existing events. calendar.events alone can insert
   // events while still failing events.list with "insufficient authentication scopes".
   'https://www.googleapis.com/auth/calendar.readonly',
   'https://www.googleapis.com/auth/calendar.events',
-] as const
+]
 
 const READ_SCOPES = [
   'https://www.googleapis.com/auth/calendar.readonly',
