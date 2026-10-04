@@ -35,6 +35,7 @@ import {
   Sparkles,
   Gift,
   User,
+  Mail,
 } from 'lucide-react'
 import RatingStars from '@/components/rating-stars'
 import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
@@ -351,6 +352,23 @@ const modules: Module[] = [
     ],
     need: 'feel-lighter',
   },
+  {
+    id: 'email-alerts',
+    title: 'Email Alerts',
+    description:
+      'Daily emails that pull you back into LifeStacks — morning work, evening wrap, night wind-down, a week-spark image, and a mid-day challenge based on your real goals, calendar, and energy.',
+    category: 'Productivity',
+    icon: <Mail className="h-8 w-8" />,
+    status: 'available',
+    features: [
+      'Morning start',
+      'Evening wrap',
+      'Night wind-down',
+      'Week-spark images',
+      'Accountability partners',
+    ],
+    need: 'stay-on-track',
+  },
 ]
 
 // Purpose/intent keywords per module so search can match on what a module is *for*,
@@ -610,6 +628,24 @@ const MODULE_KEYWORDS: Record<string, string[]> = {
     'addiction',
     'quit drinking',
     'money saved',
+  ],
+  'email-alerts': [
+    'email',
+    'emails',
+    'alert',
+    'alerts',
+    'digest',
+    'summary',
+    'reminder',
+    'reminders',
+    'accountability',
+    'partner',
+    'morning',
+    'evening',
+    'newsletter',
+    'nudge',
+    'notify',
+    'notification',
   ],
 }
 

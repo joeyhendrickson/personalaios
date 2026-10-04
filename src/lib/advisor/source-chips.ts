@@ -18,6 +18,7 @@ const MODULE_LABELS: Record<string, string> = {
   'sobriety-tracker': 'Sobriety',
   'focus-enhancer': 'Focus',
   'calendar-ai': 'Calendar',
+  'email-alerts': 'Email Alerts',
   'dream-catcher': 'Dreams',
 }
 

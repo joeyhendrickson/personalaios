@@ -12,6 +12,10 @@ import {
 } from '@/lib/budget/normalize-budget-analysis'
 import { computeExpectedCategoryActuals } from '@/lib/budget/match-expected-category-actuals'
 import { collapseLedgerDuplicates } from '@/lib/budget/collapse-ledger-duplicates'
+import {
+  buildBudgetAnalysisEvidence,
+  formatAnalysisEvidenceForPrompt,
+} from '@/lib/budget/build-analysis-evidence'
 
 export async function POST(request: NextRequest) {
   try {
@@ -147,15 +151,17 @@ export async function POST(request: NextRequest) {
 
     const last30DaysRows = collapseLedgerDuplicates(last30DaysTransactions || [])
     const last30DayIds = last30DaysRows.map((t: any) => t.id)
+    const analysisIds = transactionsToAnalyze.map((t: any) => t.id)
+    const overrideIds = [...new Set([...last30DayIds, ...analysisIds])]
 
     const [{ data: transactionRules }, overridesResult] = await Promise.all([
       supabase.from('transaction_rules').select('*').eq('user_id', user.id).eq('is_active', true),
-      last30DayIds.length
+      overrideIds.length
         ? supabase
             .from('transaction_type_overrides')
             .select('transaction_id, type_override, amount_override')
             .eq('user_id', user.id)
-            .in('transaction_id', last30DayIds)
+            .in('transaction_id', overrideIds)
         : Promise.resolve({ data: [] as any[] }),
     ])
 
@@ -171,6 +177,15 @@ export async function POST(request: NextRequest) {
     }
 
     const last30DaysWithOverrides = last30DaysRows.map((t: any) => {
+      const override = overrideMap.get(t.id)
+      return {
+        ...t,
+        type_override: override?.type_override ?? null,
+        amount_override: override?.amount_override ?? null,
+      }
+    })
+
+    const analysisTransactionsWithOverrides = transactionsToAnalyze.map((t: any) => {
       const override = overrideMap.get(t.id)
       return {
         ...t,
@@ -245,29 +260,31 @@ export async function POST(request: NextRequest) {
       console.error('Error fetching categories:', categoriesError)
     }
 
-    // Detect Venmo, PayPal, Zelle transfers (potential side business income)
-    const p2pTransfers = transactionsToAnalyze.filter((t: any) => {
-      const name = (t.name || '').toLowerCase()
-      const merchant = (t.merchant_name || '').toLowerCase()
-      return (
-        name.includes('venmo') ||
-        name.includes('paypal') ||
-        name.includes('zelle') ||
-        merchant.includes('venmo') ||
-        merchant.includes('paypal') ||
-        merchant.includes('zelle')
-      )
+    const analysisRules = (transactionRules || []).map((rule: any) => ({
+      keyword: rule.keyword,
+      transaction_type: rule.transaction_type,
+      is_active: rule.is_active,
+    }))
+
+    const ledgerEvidence = buildBudgetAnalysisEvidence({
+      transactions: analysisTransactionsWithOverrides,
+      rules: analysisRules,
+      startDate,
+      endDate,
+      expectedExpenseCategories: expectedExpenses.map((exp: any) => String(exp.category || '')),
+      appSubscriptions,
     })
 
-    // Separate incoming vs outgoing P2P transfers
-    const incomingP2P = p2pTransfers.filter((t: any) => t.amount > 0)
-    const outgoingP2P = p2pTransfers.filter((t: any) => t.amount < 0)
-
-    // Calculate totals for P2P transfers
-    const totalIncomingP2P = incomingP2P.reduce((sum: number, t: any) => sum + t.amount, 0)
-    const totalOutgoingP2P = Math.abs(
-      outgoingP2P.reduce((sum: number, t: any) => sum + t.amount, 0)
-    )
+    const totalIncome = ledgerEvidence.incomeTotal
+    const totalExpenses = ledgerEvidence.expenseTotal
+    const netSavings = ledgerEvidence.netProfit
+    const topCategories = ledgerEvidence.topCategories
+    const totalIncomingP2P = ledgerEvidence.p2p.incomingTotal
+    const incomingP2P = ledgerEvidence.p2p.incomingSamples
+    const subscriptionTransactions = ledgerEvidence.subscriptions
+    const missingSubscriptions = ledgerEvidence.missingSubscriptions
+    const estimatedFoodWaste = ledgerEvidence.waste.foodWaste.estimated_waste
+    const totalGrocerySpending = ledgerEvidence.waste.foodWaste.grocery_spending
 
     // Process transaction data for AI analysis
     // User-verified date ranges: omit redundant per-transaction prompt lines when fingerprint still matches
@@ -318,36 +335,12 @@ export async function POST(request: NextRequest) {
       if (blocks.length > 0) {
         verifiedPeriodsPromptBlock = `
 === USER-VERIFIED PERIOD SUMMARIES ===
-The user explicitly saved these periods as "correct" after reviewing transactions. For dates within each period below, use these summaries as ground truth for totals and category rollups; do not contradict them with guesses from individual transaction lines. Raw per-transaction detail for those dates is omitted from the sample below to save context.
+The user explicitly saved these periods as "correct" after reviewing transactions. For dates within each period below, use these summaries as ground truth for totals and category rollups; do not contradict them. Classified merchant rollups for the full range still appear in LEDGER EVIDENCE.
 
 ${blocks.join('\n\n')}
 `
       }
     }
-
-    const transactionDataForPromptSample = transactionsToAnalyze
-      .filter((t: any) => !txIdsOmittedFromAiSample.has(t.id))
-      .map((t: any) => ({
-        date: t.date,
-        amount: t.amount,
-        name: t.name,
-        merchant_name: t.merchant_name,
-        category: t.category,
-        account_name: t.bank_accounts?.name,
-        account_type: t.bank_accounts?.type,
-        is_income: t.amount > 0,
-      }))
-
-    // Calculate basic spending summary
-    const totalIncome = transactionsToAnalyze
-      .filter((t: any) => t.amount > 0)
-      .reduce((sum: number, t: any) => sum + t.amount, 0)
-    const totalExpenses = Math.abs(
-      transactionsToAnalyze
-        .filter((t: any) => t.amount < 0)
-        .reduce((sum: number, t: any) => sum + t.amount, 0)
-    )
-    const netSavings = totalIncome - totalExpenses
 
     // Calculate expected monthly income/expenses
     const calculateMonthlyAmount = (item: any) => {
@@ -415,272 +408,6 @@ ${blocks.join('\n\n')}
       }
     }
 
-    // Calculate spending by category
-    const categorySpending: Record<string, number> = {}
-    transactionsToAnalyze.forEach((t: any) => {
-      if (t.amount < 0) {
-        // Only expenses
-        const categoryName = t.category?.[0] || 'Uncategorized'
-        categorySpending[categoryName] = (categorySpending[categoryName] || 0) + Math.abs(t.amount)
-      }
-    })
-
-    const topCategories = Object.entries(categorySpending)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, 10)
-      .map(([name, amount]) => ({ name, amount }))
-
-    // Categorize transactions into the 5 common waste areas
-    const wasteAreaCategories = {
-      frequentlyEatingOut: {
-        name: 'Frequently Eating Out',
-        keywords: [
-          'restaurant',
-          'dining',
-          'cafe',
-          'coffee shop',
-          'starbucks',
-          'dunkin',
-          'mcdonalds',
-          'burger king',
-          'subway',
-          'pizza',
-          'doordash',
-          'uber eats',
-          'grubhub',
-          'postmates',
-          'caviar',
-          'seamless',
-          'food delivery',
-          'fast food',
-          'drive thru',
-          'takeout',
-          'take out',
-          'bar & grill',
-          'bistro',
-          'diner',
-          'buffet',
-        ],
-        transactions: [] as any[],
-        total: 0,
-      },
-      impulseOnlineBuying: {
-        name: 'Impulse Online Buying',
-        keywords: [
-          'amazon',
-          'etsy',
-          'ebay',
-          'shopify',
-          'online purchase',
-          'internet purchase',
-          'online order',
-          'web order',
-          'instacart',
-          'target.com',
-          'walmart.com',
-          'bestbuy.com',
-          'zappos',
-          'nordstrom',
-          'online',
-          'e-commerce',
-          'shop',
-          'store online',
-        ],
-        transactions: [] as any[],
-        total: 0,
-      },
-      unusedMembershipsSubscriptions: {
-        name: 'Unused Memberships and Subscriptions',
-        keywords: [
-          'subscription',
-          'recurring',
-          'membership',
-          'monthly',
-          'annual',
-          'netflix',
-          'spotify',
-          'hulu',
-          'disney',
-          'apple music',
-          'youtube premium',
-          'adobe',
-          'microsoft',
-          'gym',
-          'fitness',
-          'planet fitness',
-          '24 hour fitness',
-          'peloton',
-          'classpass',
-          'audible',
-          'kindle unlimited',
-          'adobe creative',
-          'office 365',
-          'dropbox',
-          'icloud',
-          'prime',
-          'premium',
-          'pro',
-        ],
-        transactions: [] as any[],
-        total: 0,
-      },
-      convenienceFoodsDrinks: {
-        name: 'Buying Convenience Foods and Drinks',
-        keywords: [
-          'convenience store',
-          '7-eleven',
-          'circle k',
-          'speedway',
-          'wawa',
-          'sheetz',
-          'bottled water',
-          'beverage',
-          'vending',
-          'snack',
-          'pre-cut',
-          'prepared food',
-          'ready meal',
-          'frozen meal',
-          'microwave meal',
-          'coffee',
-          'espresso',
-          'latte',
-          'cappuccino',
-          'smoothie',
-          'juice bar',
-          'jamba',
-          'energy drink',
-          'red bull',
-          'monster',
-          'gas station',
-          'quick mart',
-        ],
-        transactions: [] as any[],
-        total: 0,
-      },
-      foodWaste: {
-        name: 'Food Waste (Estimated)',
-        keywords: [
-          'grocery',
-          'supermarket',
-          'walmart',
-          'target',
-          'costco',
-          'sams club',
-          'kroger',
-          'safeway',
-          'whole foods',
-          'trader joe',
-          'aldi',
-          'food',
-          'supermarket',
-        ],
-        transactions: [] as any[],
-        total: 0,
-        note: 'Estimated based on grocery spending - actual waste may vary',
-      },
-    }
-
-    // Categorize each transaction into waste areas
-    transactionsToAnalyze.forEach((t: any) => {
-      if (t.amount >= 0) return // Only analyze expenses
-
-      const name = (t.name || '').toLowerCase()
-      const merchant = (t.merchant_name || '').toLowerCase()
-      const transactionText = `${name} ${merchant}`.toLowerCase()
-      const amount = Math.abs(t.amount)
-      const plaidCategory = (t.category || []).map((c: string) => c.toLowerCase()).join(' ')
-      let categorized = false
-
-      // Check each waste category (except food waste - handled separately)
-      for (const [key, category] of Object.entries(wasteAreaCategories)) {
-        if (key === 'foodWaste') continue // Handle food waste separately
-
-        const matches = category.keywords.some((keyword) =>
-          transactionText.includes(keyword.toLowerCase())
-        )
-        const categoryMatches = category.keywords.some((keyword) =>
-          plaidCategory.includes(keyword.toLowerCase())
-        )
-
-        if (matches || categoryMatches) {
-          category.transactions.push(t)
-          category.total += amount
-          categorized = true
-          break // Only count in first matching category
-        }
-      }
-
-      // Food waste: Estimate based on grocery spending (only if not already categorized)
-      if (!categorized) {
-        const groceryKeywords = wasteAreaCategories.foodWaste.keywords
-        const isGrocery = groceryKeywords.some((keyword) =>
-          transactionText.includes(keyword.toLowerCase())
-        )
-        const isGroceryCategory =
-          plaidCategory.includes('groceries') ||
-          plaidCategory.includes('food and drink') ||
-          plaidCategory.includes('supermarkets') ||
-          plaidCategory.includes('supermarkets')
-
-        // Only count as grocery if not already counted as eating out
-        const alreadyCountedAsEatingOut =
-          wasteAreaCategories.frequentlyEatingOut.transactions.includes(t)
-        if ((isGrocery || isGroceryCategory) && !alreadyCountedAsEatingOut) {
-          wasteAreaCategories.foodWaste.transactions.push(t)
-          wasteAreaCategories.foodWaste.total += amount
-        }
-      }
-    })
-
-    // Calculate total grocery spending first (before estimating waste)
-    const totalGrocerySpending = wasteAreaCategories.foodWaste.transactions.reduce(
-      (sum: number, t: any) => sum + Math.abs(t.amount),
-      0
-    )
-
-    // Estimate food waste as 25% of grocery spending (based on research showing 20-30% of food is wasted)
-    const estimatedFoodWaste = totalGrocerySpending * 0.25
-
-    // Check for app subscriptions in transactions
-    const subscriptionTransactions = transactionsToAnalyze.filter((t: any) => {
-      const name = (t.name || '').toLowerCase()
-      const merchant = (t.merchant_name || '').toLowerCase()
-      const isSubscription = appSubscriptions.some(
-        (app) => name.includes(app.toLowerCase()) || merchant.includes(app.toLowerCase())
-      )
-      const commonSubscriptionKeywords = [
-        'subscription',
-        'recurring',
-        'monthly',
-        'premium',
-        'pro',
-        'netflix',
-        'spotify',
-        'amazon prime',
-        'adobe',
-        'microsoft',
-        'apple',
-        'google',
-        'youtube premium',
-      ]
-      const hasSubscriptionKeyword = commonSubscriptionKeywords.some(
-        (keyword) => name.includes(keyword) || merchant.includes(keyword)
-      )
-      return isSubscription || hasSubscriptionKeyword
-    })
-
-    // Identify subscriptions that might not be in expected expenses
-    const missingSubscriptions = subscriptionTransactions
-      .filter((t: any) => {
-        const name = (t.name || '').toLowerCase()
-        return !expectedExpenses.some((exp) => {
-          const expName = exp.category.toLowerCase()
-          return name.includes(expName) || expName.includes(name.split(' ')[0])
-        })
-      })
-      .map((t: any) => ({ name: t.name, amount: Math.abs(t.amount), date: t.date }))
-
     // Filter relevant goals for income/business/budget
     const relevantGoals = (goals || []).filter(
       (g: any) =>
@@ -695,19 +422,16 @@ ${blocks.join('\n\n')}
         g.target_unit?.toLowerCase().includes('dollar')
     )
 
-    // Create AI prompt for comprehensive budget analysis with coaching
     const prompt = `
-You are an expert financial advisor, budget analyst, and business coach specializing in helping users achieve income growth goals and optimize spending. Analyze the following comprehensive financial data and provide detailed insights, questions, and coaching recommendations.
+You are sitting with this person as their CPA, financial advisor, and expert business advisor. Review the classified ledger like a close. Do not invert Plaid signs. Do not invent merchants or totals. Cite dates, payers, and vendors from the evidence. Advise on three outcomes at once: protect cash and savings, grow income, and raise profitability.
 
 === ANALYSIS DATE RANGE ===
-Analysis Period: ${startDate} to ${endDate}
-Total transactions analyzed: ${transactionsToAnalyze.length}
+Analysis Period: ${startDate} to ${endDate} (${ledgerEvidence.periodDays} days)
+Total transactions classified: ${ledgerEvidence.transactionCount}
 ${verifiedPeriodsPromptBlock}
-Recent transactions (sample — excludes user-verified periods listed above):
-${JSON.stringify(transactionDataForPromptSample.slice(0, 50), null, 2)}
-${transactionDataForPromptSample.length > 50 ? `\n... and ${transactionDataForPromptSample.length - 50} more transactions (outside verified periods)` : ''}
+${formatAnalysisEvidenceForPrompt(ledgerEvidence)}
 
-=== EXPECTED INCOME & EXPENSES ===
+=== EXPECTED INCOME & EXPENSES (user-stated plan) ===
 Expected Monthly Income: $${totalExpectedMonthlyIncome.toFixed(2)}
 Expected Income Sources:
 ${expectedIncome.map((inc: any) => `- ${inc.category}: $${inc.amount} (${inc.frequency})`).join('\n') || 'None defined'}
@@ -716,31 +440,25 @@ Expected Monthly Expenses: $${totalExpectedMonthlyExpenses.toFixed(2)}
 Expected Expense Categories:
 ${expectedExpenses.map((exp: any) => `- ${exp.category}: $${exp.amount} (${exp.frequency})`).join('\n') || 'None defined'}
 
-=== ACTUAL SPENDING SUMMARY ===
-Total Income (actual): $${totalIncome.toFixed(2)}
-Total Expenses (actual): $${totalExpenses.toFixed(2)}
-Net Savings: $${netSavings.toFixed(2)}
-Top Spending Categories: ${topCategories.map((c) => `${c.name}: $${c.amount.toFixed(2)}`).join(', ')}
+=== PLAN VS LEDGER (use 30-day run-rate, not raw period totals if the range is not 30 days) ===
+Expected monthly income $${totalExpectedMonthlyIncome.toFixed(2)} vs ledger monthly run-rate $${ledgerEvidence.monthlyIncomeRunRate.toFixed(2)}
+Expected monthly expenses $${totalExpectedMonthlyExpenses.toFixed(2)} vs ledger monthly run-rate $${ledgerEvidence.monthlyExpenseRunRate.toFixed(2)}
+Period net profit ${ledgerEvidence.netProfit >= 0 ? '+' : ''}$${ledgerEvidence.netProfit.toFixed(2)}; monthly net run-rate ${ledgerEvidence.monthlyNetRunRate >= 0 ? '+' : ''}$${ledgerEvidence.monthlyNetRunRate.toFixed(2)}
 
-=== DISCREPANCIES & ACCOUNTABILITY ===
-Expected vs Actual Income: Expected $${totalExpectedMonthlyIncome.toFixed(2)} vs Actual $${(totalIncome / (transactionsToAnalyze.length > 0 ? Math.max(1, transactionsToAnalyze.length / 30) : 1)).toFixed(2)} per month
-Expected vs Actual Expenses: Expected $${totalExpectedMonthlyExpenses.toFixed(2)} vs Actual $${(totalExpenses / (transactionsToAnalyze.length > 0 ? Math.max(1, transactionsToAnalyze.length / 30) : 1)).toFixed(2)} per month
-
-=== POTENTIAL SIDE BUSINESS INCOME ===
-P2P Transfer Income (Venmo/PayPal/Zelle incoming): $${totalIncomingP2P.toFixed(2)}
-Number of incoming P2P transfers: ${incomingP2P.length}
-P2P Transfer Outgoing: $${totalOutgoingP2P.toFixed(2)}
-Sample incoming transfers: ${
+=== POTENTIAL SIDE BUSINESS / P2P REVENUE ===
+Incoming Venmo/PayPal/Zelle classified as income: $${totalIncomingP2P.toFixed(2)} (${incomingP2P.length} transfers)
+Outgoing P2P classified as expense: $${ledgerEvidence.p2p.outgoingTotal.toFixed(2)} (${ledgerEvidence.p2p.outgoingCount} transfers)
+Incoming samples: ${
       incomingP2P
         .slice(0, 5)
-        .map((t: any) => `${t.name}: $${t.amount}`)
+        .map((t) => `${t.date} ${t.name}: $${t.amount.toFixed(2)}`)
         .join(', ') || 'None'
     }
 
 === APP SUBSCRIPTIONS (from Focus Enhancer module) ===
 Apps detected: ${appSubscriptions.join(', ') || 'None'}
 Subscription transactions found: ${subscriptionTransactions.length}
-Total subscription spending: $${subscriptionTransactions.reduce((sum: number, t: any) => sum + Math.abs(t.amount), 0).toFixed(2)}
+Total subscription spending: $${ledgerEvidence.subscriptionTotal.toFixed(2)}
 Subscriptions NOT in expected expenses: ${missingSubscriptions.length > 0 ? missingSubscriptions.map((s) => `${s.name}: $${s.amount.toFixed(2)}`).join(', ') : 'None identified'}
 
 === USER DASHBOARD DATA ===
@@ -802,30 +520,17 @@ IMPORTANT: If multiple expense categories show identical actual amounts, this in
 
 ANALYSIS TYPE: ${analysis_type}
 
-Please provide a comprehensive budget analysis with the following enhanced structure:
+Write the analysis as a closed-door advisory review:
 
-1. SPENDING PATTERNS & DISCREPANCIES: Compare expected vs actual income/expenses based on the selected date range. Identify where expectations don't match reality (flag discrepancies >20%).
-2. ACCOUNTABILITY QUESTIONS: Ask specific questions about spending habits (e.g., "Why are you spending $X on Y when your expected budget is $Z?"). 
-   CRITICAL RULE: For ANY discrepancy >20% or any question about spending that exceeds expected amounts, you MUST include the specific transactions that contributed to that discrepancy. List the transaction dates, merchant names, and amounts that were used to calculate the actual spending. This ensures transparency and helps users verify the analysis.
-   ADDITIONAL RULE: If you ask a question about a SPECIFIC TRANSACTION or mention a specific transaction by name/merchant, you MUST include that transaction's full details (date, name, amount) in the transactions array. Users should be able to see exactly which transaction you're referring to.
-3. DASHBOARD ALIGNMENT: Review the user's current goals, tasks, and habits. Make specific recommendations on how to update the dashboard based on financial analysis findings (e.g., suggest adding new goals, modifying existing goals, adding tasks, or creating habits).
-4. MODULE RECOMMENDATIONS: Recommend specific Lifestacks modules based on detected financial patterns:
-   - If user has habitual spending problems (e.g., excessive retail/impulse buying): Recommend creating a daily habit in the dashboard to track and reduce this behavior
-   - If user has excessive app subscriptions affecting focus: Recommend the Focus Enhancer module
-   - If user eats out frequently and exceeds budget: Recommend the Grocery Store Optimizer module to track spending between stores and optimize grocery budget
-   - If actual vs expected income/expenses differs by >20%: Recommend the Life Coach module for conversational goal redefinition and expectation revisions
-5. SIDE BUSINESS OPPORTUNITIES: Analyze P2P transfers - ask if incoming Venmo/PayPal/Zelle transfers represent side business income that should be tracked in expected income.
-6. SUBSCRIPTION ANALYSIS: Identify app subscriptions that may be excessive or not accounted for in expected expenses.
-7. GOAL ALIGNMENT: Connect spending/income to user's goals for new business, side business, and budget reduction.
-8. COACHING RECOMMENDATIONS: Provide strategic coaching on:
-   - Launching new business (if user has new business goals)
-   - Marketing/advertising spending (if aligned with goals)
-   - Cost reduction opportunities (subscriptions, meals, entertainment, fees)
-   - Consolidating or eliminating unnecessary expenses
-9. SAVINGS OPPORTUNITIES: Specific areas where money can be saved, especially variable expenses.
-10. FINANCIAL HEALTH: Overall assessment.
-11. ACTIONABLE INSIGHTS: Immediate steps the user should take.
-12. 30-DAY ACTUALS SUMMARY: Provide a summary of actual spending and income for the most recent 30 days, broken down by the categories defined in the income and expenses section.
+1. CASH FLOW & PROFITABILITY: Treat the period like a mini P&L. Say whether they ran a surplus or deficit, what the margin implies, and whether the mix is household, business, or mixed.
+2. CPA / BOOKKEEPING NOTES: Flag mixed personal/business spend, untracked income, transfers that distort profit, missing expected categories, and tax-planning observations. Do not present this as formal tax advice.
+3. ACCOUNTABILITY QUESTIONS: Ask specific questions about spending or income that does not match the plan (especially gaps >20%). For any such question you MUST include the contributing transactions (date, name, amount) from the ledger evidence or 30-day actuals.
+4. SAVINGS: Name the leak, the monthly dollar impact, and what to cut or renegotiate first. Prefer merchant-level advice over generic "spend less."
+5. PROFITABILITY: Separate waste from investment. Recommend cuts, repricing, packaging, or operational changes that raise net profit. If incoming P2P looks like unbilled work, say how to productize it.
+6. GROWTH STRATEGY: Give income plays and a 90-day sequence that compounds savings into growth — new offers, better collections, higher-value clients, or redeploying cut spend into revenue-producing activity.
+7. GOAL / DASHBOARD ALIGNMENT: Recommend goal, task, or habit updates that match the ledger.
+8. MODULE RECOMMENDATIONS: Grocery Store Optimizer for dining/grocery leak; Focus Enhancer for subscription sprawl; Life Coach when expected vs actual is off by >20%.
+9. FINANCIAL HEALTH + NEXT ACTIONS: Score honestly. Every action needs a dollar impact and a timeline.
 
 Format your response as JSON with this structure:
 {
@@ -866,7 +571,7 @@ Format your response as JSON with this structure:
     ]
   },
   "subscription_analysis": {
-    "total_subscription_spending": ${subscriptionTransactions.reduce((sum: number, t: any) => sum + Math.abs(t.amount), 0)},
+    "total_subscription_spending": ${ledgerEvidence.subscriptionTotal},
     "unaccounted_subscriptions": ${JSON.stringify(missingSubscriptions.slice(0, 10))},
     "recommendations": [
       "Specific recommendations for subscription management",
@@ -889,33 +594,33 @@ Format your response as JSON with this structure:
   },
   "waste_area_analysis": {
     "frequently_eating_out": {
-      "total": ${wasteAreaCategories.frequentlyEatingOut.total},
-      "transaction_count": ${wasteAreaCategories.frequentlyEatingOut.transactions.length},
+      "total": ${ledgerEvidence.waste.frequentlyEatingOut.total},
+      "transaction_count": ${ledgerEvidence.waste.frequentlyEatingOut.transaction_count},
       "recommendations": ["Specific recommendations for reducing dining out costs"]
     },
     "impulse_online_buying": {
-      "total": ${wasteAreaCategories.impulseOnlineBuying.total},
-      "transaction_count": ${wasteAreaCategories.impulseOnlineBuying.transactions.length},
+      "total": ${ledgerEvidence.waste.impulseOnlineBuying.total},
+      "transaction_count": ${ledgerEvidence.waste.impulseOnlineBuying.transaction_count},
       "recommendations": ["Specific recommendations for reducing impulse purchases"]
     },
     "unused_memberships_subscriptions": {
-      "total": ${wasteAreaCategories.unusedMembershipsSubscriptions.total},
-      "transaction_count": ${wasteAreaCategories.unusedMembershipsSubscriptions.transactions.length},
+      "total": ${ledgerEvidence.waste.unusedMembershipsSubscriptions.total},
+      "transaction_count": ${ledgerEvidence.waste.unusedMembershipsSubscriptions.transaction_count},
       "recommendations": ["Specific recommendations for canceling unused subscriptions"]
     },
     "convenience_foods_drinks": {
-      "total": ${wasteAreaCategories.convenienceFoodsDrinks.total},
-      "transaction_count": ${wasteAreaCategories.convenienceFoodsDrinks.transactions.length},
+      "total": ${ledgerEvidence.waste.convenienceFoodsDrinks.total},
+      "transaction_count": ${ledgerEvidence.waste.convenienceFoodsDrinks.transaction_count},
       "recommendations": ["Specific recommendations for reducing convenience food spending"]
     },
     "food_waste": {
       "total": ${estimatedFoodWaste},
       "grocery_spending": ${totalGrocerySpending},
-      "transaction_count": ${wasteAreaCategories.foodWaste.transactions.length},
+      "transaction_count": ${ledgerEvidence.waste.foodWaste.transaction_count},
       "note": "Estimated as 25% of grocery spending",
       "recommendations": ["Specific recommendations for reducing food waste through meal planning"]
     },
-    "total_waste_spending": ${wasteAreaCategories.frequentlyEatingOut.total + wasteAreaCategories.impulseOnlineBuying.total + wasteAreaCategories.unusedMembershipsSubscriptions.total + wasteAreaCategories.convenienceFoodsDrinks.total + estimatedFoodWaste}
+    "total_waste_spending": ${ledgerEvidence.waste.totalWasteSpending}
   },
   "savings_opportunities": [
     {
@@ -981,9 +686,13 @@ Format your response as JSON with this structure:
     }
   ],
   "monthly_budget_suggestion": {
-    "total_income": ${totalExpectedMonthlyIncome || totalIncome / Math.max(1, transactionsToAnalyze.length / 30)},
-    "recommended_expenses": ${totalExpectedMonthlyIncome ? totalExpectedMonthlyIncome * 0.8 : totalIncome * 0.8},
-    "recommended_savings": ${totalExpectedMonthlyIncome ? totalExpectedMonthlyIncome * 0.2 : totalIncome * 0.2},
+    "total_income": ${totalExpectedMonthlyIncome || ledgerEvidence.monthlyIncomeRunRate},
+    "recommended_expenses": ${
+      (totalExpectedMonthlyIncome || ledgerEvidence.monthlyIncomeRunRate) * 0.8
+    },
+    "recommended_savings": ${
+      (totalExpectedMonthlyIncome || ledgerEvidence.monthlyIncomeRunRate) * 0.2
+    },
     "breakdown": "Detailed breakdown of recommended budget"
   },
   "cross_module_insights": [
@@ -1006,6 +715,33 @@ Format your response as JSON with this structure:
       "reasoning": "Why this dashboard update is recommended based on financial analysis"
     }
   ],
+  "cash_flow_brief": {
+    "period_verdict": "One-sentence CPA close: surplus/deficit and what drove it",
+    "net_profit_commentary": "Explain net profit using classified income minus expenses; ignore transfers",
+    "margin_commentary": "What the profit margin says about sustainability and pricing power",
+    "liquidity_notes": ["Cash timing, concentration, or reserve observations"]
+  },
+  "cpa_insights": {
+    "bookkeeping_notes": ["Ledger hygiene, mixed personal/business, missing categories"],
+    "tax_planning_notes": ["Planning observations only — not formal tax advice"],
+    "risk_flags": ["Vendor concentration, untracked income, thin margin, etc."]
+  },
+  "profitability_opportunities": [
+    {
+      "title": "Named opportunity",
+      "type": "cut_cost|raise_income|repricing|reallocate|operational",
+      "estimated_monthly_impact": 0.00,
+      "evidence": "Merchant, amount, and count from the ledger",
+      "recommendation": "What a business advisor would have them do this month",
+      "confidence": "high|medium|low"
+    }
+  ],
+  "growth_strategy": {
+    "summary": "How to convert savings and existing demand into higher profit",
+    "income_plays": ["Specific ways to increase revenue from the evidence"],
+    "investment_vs_waste": ["Which spend is an investment vs a leak"],
+    "next_90_days": ["Sequenced moves for the next quarter"]
+  },
   "thirty_day_actuals": {
     "income_actuals": ${JSON.stringify(
       thirtyDayActuals.income.map((a: any) => ({
@@ -1029,15 +765,15 @@ Format your response as JSON with this structure:
 }
 
 IMPORTANT INSTRUCTIONS:
-- Be direct and accountable: Ask tough questions about spending that violates goals or expectations
-- Be encouraging: Provide coaching that helps users achieve their income and business goals
-- Be strategic: Connect spending recommendations to launching new businesses, marketing, and growth
-- Be specific: Reference actual transaction amounts, categories, and user goals
-- Focus on action: Every recommendation should be actionable and tied to specific goals
-- Ask questions: Don't just tell, ask questions that prompt reflection and change
-- CRITICAL: For any discrepancy >20% between expected and actual spending/income, or any accountability question about excessive spending, you MUST include the "transactions" array in the accountability_question object. This array should list the specific transactions (date, name, amount) that contributed to the discrepancy. Use the transaction data from the 30-DAY ACTUALS SUMMARY above. This rule is mandatory - do not ask questions about spending discrepancies without listing the underlying transactions.
+- Ground every claim in LEDGER EVIDENCE or 30-day actuals. Cite merchant, date, and amount.
+- Do not treat transfers as profit or loss. Do not invert income and expenses.
+- Speak like a CPA in the close, a financial advisor on savings and risk, and a business advisor on growth and margin.
+- Savings without a profitability or growth use is incomplete. Say where the recovered cash should go.
+- CPA notes are planning observations, not tax, legal, or investment advice.
+- For any discrepancy >20% or any accountability question, include the transactions array with date, name, and amount.
+- Prefer 4-8 profitability opportunities with real monthly dollar impact over generic advice.
 
-Focus on actionable, specific recommendations that help improve financial situation and achieve income/business goals. Be encouraging but hold users accountable to their stated goals and expectations.
+Return JSON only.
 `
 
     // Use AI to analyze the budget data with enhanced coaching capabilities
@@ -1049,14 +785,13 @@ Focus on actionable, specific recommendations that help improve financial situat
         {
           role: 'system',
           content:
-            'You are an expert financial advisor, budget analyst, and business coach specializing in budget analysis, personal finance optimization, and helping users achieve income growth goals. You analyze transaction data, expected income/expenses, user goals, and cross-reference with app usage data. You provide direct, accountable questions about spending habits while offering encouraging coaching to help users achieve their financial and business goals. You connect spending recommendations to strategic business launch activities, marketing, and growth. Be specific, actionable, and goal-aligned.',
+            'You are a practicing CPA, fiduciary-minded financial advisor, and expert business advisor. You close the books from classified bank transactions, then advise on savings, cash flow, and how to increase profitability. You never invent numbers. You cite merchants, dates, and amounts. You do not give formal tax, legal, or investment advice. You return valid JSON only.',
         },
         {
           role: 'user',
           content: prompt,
         },
       ],
-      temperature: 0.3,
     })
     const analysis = generateResult.text
 
@@ -1082,38 +817,33 @@ Focus on actionable, specific recommendations that help improve financial situat
 
     const wasteAreaAnalysisFallback = {
       frequently_eating_out: {
-        total: wasteAreaCategories.frequentlyEatingOut.total,
-        transaction_count: wasteAreaCategories.frequentlyEatingOut.transactions.length,
-        recommendations: ['Review analysis for dining out reduction recommendations'],
+        total: ledgerEvidence.waste.frequentlyEatingOut.total,
+        transaction_count: ledgerEvidence.waste.frequentlyEatingOut.transaction_count,
+        recommendations: ['Review dining-out merchants in the ledger and set a weekly cap.'],
       },
       impulse_online_buying: {
-        total: wasteAreaCategories.impulseOnlineBuying.total,
-        transaction_count: wasteAreaCategories.impulseOnlineBuying.transactions.length,
-        recommendations: ['Review analysis for impulse purchase reduction recommendations'],
+        total: ledgerEvidence.waste.impulseOnlineBuying.total,
+        transaction_count: ledgerEvidence.waste.impulseOnlineBuying.transaction_count,
+        recommendations: ['Review repeat online merchants and pause one-click buying for 30 days.'],
       },
       unused_memberships_subscriptions: {
-        total: wasteAreaCategories.unusedMembershipsSubscriptions.total,
-        transaction_count: wasteAreaCategories.unusedMembershipsSubscriptions.transactions.length,
-        recommendations: ['Review analysis for subscription management recommendations'],
+        total: ledgerEvidence.waste.unusedMembershipsSubscriptions.total,
+        transaction_count: ledgerEvidence.waste.unusedMembershipsSubscriptions.transaction_count,
+        recommendations: ['Cancel or downgrade unused memberships after a 10-minute audit.'],
       },
       convenience_foods_drinks: {
-        total: wasteAreaCategories.convenienceFoodsDrinks.total,
-        transaction_count: wasteAreaCategories.convenienceFoodsDrinks.transactions.length,
-        recommendations: ['Review analysis for convenience food reduction recommendations'],
+        total: ledgerEvidence.waste.convenienceFoodsDrinks.total,
+        transaction_count: ledgerEvidence.waste.convenienceFoodsDrinks.transaction_count,
+        recommendations: ['Replace convenience-store runs with a planned grocery list.'],
       },
       food_waste: {
         total: estimatedFoodWaste,
         grocery_spending: totalGrocerySpending,
-        transaction_count: wasteAreaCategories.foodWaste.transactions.length,
+        transaction_count: ledgerEvidence.waste.foodWaste.transaction_count,
         note: 'Estimated as 25% of grocery spending',
-        recommendations: ['Review analysis for food waste reduction recommendations'],
+        recommendations: ['Meal-plan from the grocery merchants already on the ledger.'],
       },
-      total_waste_spending:
-        wasteAreaCategories.frequentlyEatingOut.total +
-        wasteAreaCategories.impulseOnlineBuying.total +
-        wasteAreaCategories.unusedMembershipsSubscriptions.total +
-        wasteAreaCategories.convenienceFoodsDrinks.total +
-        estimatedFoodWaste,
+      total_waste_spending: ledgerEvidence.waste.totalWasteSpending,
     }
 
     const parsedAnalysis = normalizeBudgetAnalysis(parseBudgetAnalysisText(analysis), {
@@ -1123,10 +853,7 @@ Focus on actionable, specific recommendations that help improve financial situat
       totalExpectedMonthlyIncome,
       totalIncomingP2P,
       missingSubscriptions,
-      subscriptionTotal: subscriptionTransactions.reduce(
-        (sum: number, t: any) => sum + Math.abs(t.amount),
-        0
-      ),
+      subscriptionTotal: ledgerEvidence.subscriptionTotal,
       relevantGoals: relevantGoals.map((g: any) => ({
         title: g.title,
         description: g.description,
@@ -1204,10 +931,10 @@ Focus on actionable, specific recommendations that help improve financial situat
         expected_monthly_income: totalExpectedMonthlyIncome,
         expected_monthly_expenses: totalExpectedMonthlyExpenses,
         p2p_incoming: totalIncomingP2P,
-        subscription_spending: subscriptionTransactions.reduce(
-          (sum: number, t: any) => sum + Math.abs(t.amount),
-          0
-        ),
+        subscription_spending: ledgerEvidence.subscriptionTotal,
+        monthly_income_run_rate: ledgerEvidence.monthlyIncomeRunRate,
+        monthly_expense_run_rate: ledgerEvidence.monthlyExpenseRunRate,
+        profit_margin_pct: ledgerEvidence.profitMarginPct,
       },
       date_range: { start_date: startDate, end_date: endDate },
       goals_count: relevantGoals.length,

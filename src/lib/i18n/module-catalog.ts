@@ -415,6 +415,32 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
       ],
     },
   },
+  'email-alerts': {
+    en: {
+      title: 'Email Alerts',
+      description:
+        'Daily emails that pull you back into LifeStacks — morning work, evening wrap, night wind-down, a week-spark image, and a mid-day challenge based on your real goals, calendar, and energy.',
+      features: [
+        'Morning start',
+        'Evening wrap',
+        'Night wind-down',
+        'Week-spark images',
+        'Accountability partners',
+      ],
+    },
+    es: {
+      title: 'Alertas por correo',
+      description:
+        'Correos diarios que te devuelven a LifeStacks: inicio de mañana, cierre de tarde, descanso nocturno, una imagen de la semana y un reto a mediodía con tus metas, calendario y energía reales.',
+      features: [
+        'Inicio de mañana',
+        'Cierre de tarde',
+        'Descanso nocturno',
+        'Imágenes de la semana',
+        'Socios de responsabilidad',
+      ],
+    },
+  },
 }
 
 export function getModuleCatalogEntry(

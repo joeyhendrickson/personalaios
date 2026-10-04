@@ -35,6 +35,7 @@ import {
   VolumeX,
   ShoppingCart,
   Users,
+  Mail,
 } from 'lucide-react'
 import { resolveLifeHackModule, type ResolvedModuleRecommendation } from '@/lib/life-hacks/catalog'
 
@@ -94,6 +95,7 @@ const moduleIconsById: Record<string, React.ReactNode> = {
   'gratitude-journal': <Heart className="h-5 w-5" />,
   'about-me': <User className="h-5 w-5" />,
   'sobriety-tracker': <Shield className="h-5 w-5" />,
+  'email-alerts': <Mail className="h-5 w-5" />,
 }
 
 const moduleCategoriesById: Record<string, string> = {
@@ -112,6 +114,7 @@ const moduleCategoriesById: Record<string, string> = {
   'gratitude-journal': 'Wellness',
   'about-me': 'Wellness',
   'sobriety-tracker': 'Wellness',
+  'email-alerts': 'Productivity',
 }
 
 function normalizeModuleRecommendation(rec: {

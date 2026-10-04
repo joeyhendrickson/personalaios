@@ -1,4 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]"
+  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]",
+  "crons": [
+    {
+      "path": "/api/cron/check-trials",
+      "schedule": "0 */12 * * *"
+    },
+    {
+      "path": "/api/cron/email-alerts",
+      "schedule": "10 * * * *"
+    }
+  ]
 }

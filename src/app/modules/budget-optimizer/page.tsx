@@ -42,6 +42,7 @@ import {
   Minus,
   Flag,
   Copy,
+  FileText,
 } from 'lucide-react'
 import { findDuplicateTransactions } from '@/lib/budget/find-duplicate-transactions'
 import { collapseLedgerDuplicates } from '@/lib/budget/collapse-ledger-duplicates'
@@ -60,6 +61,7 @@ import {
   type NetWorthPeriodChange,
 } from '@/lib/budget/net-worth-period-change'
 import { AnalysisHealthSection } from '@/components/modules/budget-optimizer/AnalysisHealthSection'
+import { TaxAdvisorTab } from '@/components/modules/budget-optimizer/TaxAdvisorTab'
 
 interface BankConnection {
   id: string
@@ -414,6 +416,31 @@ interface BudgetAnalysis {
       expenseAssigned: number
       expenseUnassigned: number
     }
+  }
+  cash_flow_brief?: {
+    period_verdict: string
+    net_profit_commentary: string
+    margin_commentary: string
+    liquidity_notes: string[]
+  }
+  cpa_insights?: {
+    bookkeeping_notes: string[]
+    tax_planning_notes: string[]
+    risk_flags: string[]
+  }
+  profitability_opportunities?: Array<{
+    title: string
+    type: 'cut_cost' | 'raise_income' | 'repricing' | 'reallocate' | 'operational'
+    estimated_monthly_impact: number
+    evidence: string
+    recommendation: string
+    confidence: 'high' | 'medium' | 'low'
+  }>
+  growth_strategy?: {
+    summary: string
+    income_plays: string[]
+    investment_vs_waste: string[]
+    next_90_days: string[]
   }
 }
 
@@ -954,7 +981,7 @@ export default function BudgetOptimizerModule() {
   })
   const [isLoading, setIsLoading] = useState(false)
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'transactions' | 'income-expenses' | 'analysis' | 'settings'
+    'overview' | 'transactions' | 'income-expenses' | 'analysis' | 'tax-advisor' | 'settings'
   >('overview')
   const [dateRange, setDateRange] = useState({
     start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -2906,12 +2933,13 @@ export default function BudgetOptimizerModule() {
         {/* Navigation Tabs */}
         <div className="bg-white rounded-lg border border-gray-200 mb-6">
           <div className="border-b border-gray-200">
-            <nav className="flex space-x-8 px-6">
+            <nav className="flex flex-wrap gap-x-6 px-6">
               {[
                 { id: 'overview', label: 'Overview', icon: BarChart3 },
                 { id: 'income-expenses', label: 'Income & Spending', icon: DollarSign },
                 { id: 'transactions', label: 'Transactions', icon: CreditCard },
                 { id: 'analysis', label: 'AI Analysis', icon: Brain },
+                { id: 'tax-advisor', label: 'Tax Advisor', icon: FileText },
                 { id: 'settings', label: 'Settings', icon: Settings },
               ].map(({ id, label, icon: Icon }) => (
                 <button
@@ -3366,7 +3394,9 @@ export default function BudgetOptimizerModule() {
                     <Brain className="h-6 w-6 text-purple-600" />
                     <div className="text-left">
                       <h3 className="font-medium">AI Analysis</h3>
-                      <p className="text-sm text-gray-600">Get budget insights</p>
+                      <p className="text-sm text-gray-600">
+                        CPA, advisor, and profitability review
+                      </p>
                     </div>
                   </button>
 
@@ -4901,6 +4931,8 @@ export default function BudgetOptimizerModule() {
         ) : null}
 
         {/* Analysis Tab */}
+        {activeTab === 'tax-advisor' && <TaxAdvisorTab />}
+
         {activeTab === 'analysis' && (
           <div className="budget-analysis-tab space-y-6">
             <div className="budget-analysis-section">
@@ -4986,8 +5018,8 @@ export default function BudgetOptimizerModule() {
                     No Analysis Available
                   </h3>
                   <p className="budget-analysis-muted mb-4">
-                    Run an AI analysis to get insights about your spending patterns and budget
-                    recommendations.
+                    Run Analysis reads your classified transactions like a CPA, financial advisor,
+                    and business advisor — savings, cash flow, and ways to raise profitability.
                   </p>
                 </div>
               ) : (
@@ -5085,6 +5117,230 @@ export default function BudgetOptimizerModule() {
                       </ul>
                     </div>
                   )}
+
+                  {analysis.cash_flow_brief &&
+                    (analysis.cash_flow_brief.period_verdict ||
+                      analysis.cash_flow_brief.net_profit_commentary) && (
+                      <div className="budget-analysis-section">
+                        <h3 className="text-lg font-semibold mb-4 flex items-center budget-analysis-section-title">
+                          <DollarSign className="h-5 w-5 mr-2" />
+                          Cash Flow & Profitability
+                        </h3>
+                        {analysis.cash_flow_brief.period_verdict && (
+                          <p className="text-sm font-medium budget-analysis-body mb-3">
+                            {analysis.cash_flow_brief.period_verdict}
+                          </p>
+                        )}
+                        {analysis.cash_flow_brief.net_profit_commentary && (
+                          <p className="text-sm budget-analysis-body mb-2">
+                            {analysis.cash_flow_brief.net_profit_commentary}
+                          </p>
+                        )}
+                        {analysis.cash_flow_brief.margin_commentary && (
+                          <p className="text-sm budget-analysis-body mb-3">
+                            {analysis.cash_flow_brief.margin_commentary}
+                          </p>
+                        )}
+                        {analysis.cash_flow_brief.liquidity_notes &&
+                          analysis.cash_flow_brief.liquidity_notes.length > 0 && (
+                            <ul className="space-y-1">
+                              {analysis.cash_flow_brief.liquidity_notes.map((note, i) => (
+                                <li
+                                  key={i}
+                                  className="text-sm budget-analysis-body flex items-start"
+                                >
+                                  <span className="budget-analysis-highlight mr-2">•</span>
+                                  {note}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                      </div>
+                    )}
+
+                  {analysis.cpa_insights &&
+                    ((analysis.cpa_insights.bookkeeping_notes?.length ?? 0) > 0 ||
+                      (analysis.cpa_insights.tax_planning_notes?.length ?? 0) > 0 ||
+                      (analysis.cpa_insights.risk_flags?.length ?? 0) > 0) && (
+                      <div className="budget-analysis-section">
+                        <h3 className="text-lg font-semibold mb-4 flex items-center budget-analysis-section-title">
+                          <Building2 className="h-5 w-5 mr-2" />
+                          CPA Observations
+                        </h3>
+                        <p className="text-xs budget-analysis-muted mb-3">
+                          Planning notes from the ledger — not formal tax, legal, or investment
+                          advice.
+                        </p>
+                        {analysis.cpa_insights.bookkeeping_notes &&
+                          analysis.cpa_insights.bookkeeping_notes.length > 0 && (
+                            <div className="budget-analysis-subcard p-4 mb-3">
+                              <h4 className="font-medium mb-2 budget-analysis-section-title">
+                                Books & classification
+                              </h4>
+                              <ul className="space-y-1">
+                                {analysis.cpa_insights.bookkeeping_notes.map((note, i) => (
+                                  <li
+                                    key={i}
+                                    className="text-sm budget-analysis-body flex items-start"
+                                  >
+                                    <span className="budget-analysis-highlight mr-2">•</span>
+                                    {note}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        {analysis.cpa_insights.tax_planning_notes &&
+                          analysis.cpa_insights.tax_planning_notes.length > 0 && (
+                            <div className="budget-analysis-subcard p-4 mb-3">
+                              <h4 className="font-medium mb-2 budget-analysis-section-title">
+                                Tax-planning observations
+                              </h4>
+                              <ul className="space-y-1">
+                                {analysis.cpa_insights.tax_planning_notes.map((note, i) => (
+                                  <li
+                                    key={i}
+                                    className="text-sm budget-analysis-body flex items-start"
+                                  >
+                                    <span className="budget-analysis-highlight mr-2">•</span>
+                                    {note}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        {analysis.cpa_insights.risk_flags &&
+                          analysis.cpa_insights.risk_flags.length > 0 && (
+                            <div className="budget-analysis-subcard p-4">
+                              <h4 className="font-medium mb-2 budget-analysis-warning">
+                                Risk flags
+                              </h4>
+                              <ul className="space-y-1">
+                                {analysis.cpa_insights.risk_flags.map((note, i) => (
+                                  <li
+                                    key={i}
+                                    className="text-sm budget-analysis-body flex items-start"
+                                  >
+                                    <span className="budget-analysis-warning mr-2">•</span>
+                                    {note}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                      </div>
+                    )}
+
+                  {analysis.profitability_opportunities &&
+                    analysis.profitability_opportunities.length > 0 && (
+                      <div className="budget-analysis-section">
+                        <h3 className="text-lg font-semibold mb-4 flex items-center budget-analysis-section-title">
+                          <TrendingUp className="h-5 w-5 mr-2" />
+                          Profitability Opportunities
+                        </h3>
+                        <div className="space-y-3">
+                          {analysis.profitability_opportunities.map((opportunity, i) => (
+                            <div key={i} className="budget-analysis-subcard p-4">
+                              <div className="flex items-start justify-between gap-3 mb-2">
+                                <h4 className="font-medium budget-analysis-body">
+                                  {opportunity.title}
+                                </h4>
+                                <span className="text-sm font-semibold budget-analysis-positive whitespace-nowrap">
+                                  {opportunity.estimated_monthly_impact >= 0 ? '+' : ''}
+                                  {formatCurrency(opportunity.estimated_monthly_impact)}
+                                  /mo
+                                </span>
+                              </div>
+                              <p className="text-xs uppercase tracking-wide budget-analysis-muted mb-2">
+                                {opportunity.type.replace(/_/g, ' ')} · {opportunity.confidence}{' '}
+                                confidence
+                              </p>
+                              {opportunity.evidence && (
+                                <p className="text-sm budget-analysis-muted mb-2">
+                                  Evidence: {opportunity.evidence}
+                                </p>
+                              )}
+                              <p className="text-sm budget-analysis-body">
+                                {opportunity.recommendation}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                  {analysis.growth_strategy &&
+                    (analysis.growth_strategy.summary ||
+                      (analysis.growth_strategy.income_plays?.length ?? 0) > 0) && (
+                      <div className="budget-analysis-section">
+                        <h3 className="text-lg font-semibold mb-4 flex items-center budget-analysis-section-title">
+                          <Zap className="h-5 w-5 mr-2" />
+                          Growth Strategy
+                        </h3>
+                        {analysis.growth_strategy.summary && (
+                          <p className="text-sm budget-analysis-body mb-4">
+                            {analysis.growth_strategy.summary}
+                          </p>
+                        )}
+                        {analysis.growth_strategy.income_plays &&
+                          analysis.growth_strategy.income_plays.length > 0 && (
+                            <div className="budget-analysis-subcard p-4 mb-3">
+                              <h4 className="font-medium mb-2 budget-analysis-positive">
+                                Income plays
+                              </h4>
+                              <ul className="space-y-1">
+                                {analysis.growth_strategy.income_plays.map((play, i) => (
+                                  <li
+                                    key={i}
+                                    className="text-sm budget-analysis-body flex items-start"
+                                  >
+                                    <span className="budget-analysis-positive mr-2">•</span>
+                                    {play}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        {analysis.growth_strategy.investment_vs_waste &&
+                          analysis.growth_strategy.investment_vs_waste.length > 0 && (
+                            <div className="budget-analysis-subcard p-4 mb-3">
+                              <h4 className="font-medium mb-2 budget-analysis-section-title">
+                                Invest vs cut
+                              </h4>
+                              <ul className="space-y-1">
+                                {analysis.growth_strategy.investment_vs_waste.map((item, i) => (
+                                  <li
+                                    key={i}
+                                    className="text-sm budget-analysis-body flex items-start"
+                                  >
+                                    <span className="budget-analysis-highlight mr-2">•</span>
+                                    {item}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        {analysis.growth_strategy.next_90_days &&
+                          analysis.growth_strategy.next_90_days.length > 0 && (
+                            <div className="budget-analysis-subcard p-4">
+                              <h4 className="font-medium mb-2 budget-analysis-section-title">
+                                Next 90 days
+                              </h4>
+                              <ul className="space-y-1">
+                                {analysis.growth_strategy.next_90_days.map((item, i) => (
+                                  <li
+                                    key={i}
+                                    className="text-sm budget-analysis-body flex items-start"
+                                  >
+                                    <span className="budget-analysis-highlight mr-2">•</span>
+                                    {item}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                      </div>
+                    )}
 
                   {/* Accountability Questions */}
                   {analysis.accountability_questions &&

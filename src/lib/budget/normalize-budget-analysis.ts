@@ -133,6 +133,31 @@ export type NormalizedBudgetAnalysis = {
       expenseUnassigned: number
     }
   }
+  cash_flow_brief?: {
+    period_verdict: string
+    net_profit_commentary: string
+    margin_commentary: string
+    liquidity_notes: string[]
+  }
+  cpa_insights?: {
+    bookkeeping_notes: string[]
+    tax_planning_notes: string[]
+    risk_flags: string[]
+  }
+  profitability_opportunities?: Array<{
+    title: string
+    type: 'cut_cost' | 'raise_income' | 'repricing' | 'reallocate' | 'operational'
+    estimated_monthly_impact: number
+    evidence: string
+    recommendation: string
+    confidence: 'high' | 'medium' | 'low'
+  }>
+  growth_strategy?: {
+    summary: string
+    income_plays: string[]
+    investment_vs_waste: string[]
+    next_90_days: string[]
+  }
 }
 
 export type BudgetAnalysisFallbacks = {
@@ -445,6 +470,12 @@ export function normalizeBudgetAnalysis(
       obj.thirty_day_actuals,
       fallbacks.thirtyDayActuals
     ),
+    cash_flow_brief: normalizeCashFlowBrief(obj.cash_flow_brief),
+    cpa_insights: normalizeCpaInsights(obj.cpa_insights),
+    profitability_opportunities: normalizeProfitabilityOpportunities(
+      obj.profitability_opportunities
+    ),
+    growth_strategy: normalizeGrowthStrategy(obj.growth_strategy),
   }
 
   const accountabilityQuestions = asArray<Record<string, unknown>>(obj.accountability_questions)
@@ -561,5 +592,89 @@ function normalizeThirtyDayActuals(
     income_actuals: incomeActuals,
     expense_actuals: expenseActuals,
     categorization_stats: fallback?.categorization_stats,
+  }
+}
+
+function normalizeProfitType(
+  value: unknown
+): 'cut_cost' | 'raise_income' | 'repricing' | 'reallocate' | 'operational' {
+  const type = asString(value, 'operational')
+  if (
+    type === 'cut_cost' ||
+    type === 'raise_income' ||
+    type === 'repricing' ||
+    type === 'reallocate' ||
+    type === 'operational'
+  ) {
+    return type
+  }
+  return 'operational'
+}
+
+function normalizeCashFlowBrief(
+  raw: unknown
+): NormalizedBudgetAnalysis['cash_flow_brief'] | undefined {
+  const source = asRecord(raw)
+  if (!source) return undefined
+  const verdict = asCleanString(source.period_verdict)
+  const net = asCleanString(source.net_profit_commentary)
+  const margin = asCleanString(source.margin_commentary)
+  const notes = asCleanStringArray(source.liquidity_notes, [])
+  if (!verdict && !net && !margin && notes.length === 0) return undefined
+  return {
+    period_verdict: verdict,
+    net_profit_commentary: net,
+    margin_commentary: margin,
+    liquidity_notes: notes,
+  }
+}
+
+function normalizeCpaInsights(raw: unknown): NormalizedBudgetAnalysis['cpa_insights'] | undefined {
+  const source = asRecord(raw)
+  if (!source) return undefined
+  const bookkeeping = asCleanStringArray(source.bookkeeping_notes, [])
+  const tax = asCleanStringArray(source.tax_planning_notes, [])
+  const risks = asCleanStringArray(source.risk_flags, [])
+  if (bookkeeping.length === 0 && tax.length === 0 && risks.length === 0) return undefined
+  return {
+    bookkeeping_notes: bookkeeping,
+    tax_planning_notes: tax,
+    risk_flags: risks,
+  }
+}
+
+function normalizeProfitabilityOpportunities(
+  raw: unknown
+): NormalizedBudgetAnalysis['profitability_opportunities'] | undefined {
+  const rows = asArray<Record<string, unknown>>(raw)
+    .map((row) => ({
+      title: asCleanString(row.title),
+      type: normalizeProfitType(row.type),
+      estimated_monthly_impact: asNumber(row.estimated_monthly_impact),
+      evidence: asCleanString(row.evidence),
+      recommendation: asCleanString(row.recommendation),
+      confidence: normalizePriority(row.confidence),
+    }))
+    .filter((row) => row.title || row.recommendation)
+  return rows.length > 0 ? rows : undefined
+}
+
+function normalizeGrowthStrategy(
+  raw: unknown
+): NormalizedBudgetAnalysis['growth_strategy'] | undefined {
+  const source = asRecord(raw)
+  if (!source) return undefined
+  const summary = asCleanString(source.summary)
+  const incomePlays = asCleanStringArray(source.income_plays, [])
+  const investment = asCleanStringArray(source.investment_vs_waste, [])
+  const next90 = asCleanStringArray(source.next_90_days, [])
+  if (!summary && incomePlays.length === 0 && investment.length === 0 && next90.length === 0) {
+    return undefined
+  }
+  return {
+    summary,
+    income_plays: incomePlays,
+    investment_vs_waste: investment,
+    next_90_days: next90,
   }
 }

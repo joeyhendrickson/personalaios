@@ -129,6 +129,14 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
       'Log drinking honestly, reinforce recovery principles, track money saved, and connect after-effects to fitness and spending.',
     coachHint: 'For sobriety, recovery support, drinking patterns, and alcohol spending awareness',
   },
+  {
+    id: 'email-alerts',
+    title: 'Email Alerts',
+    category: 'Productivity',
+    description:
+      'Daily emails that pull you back into LifeStacks with real tasks, habits, calendar, and energy.',
+    coachHint: 'For daily email reminders, accountability, and getting back into LifeStacks',
+  },
 ]
 
 const byId = new Map(LIFE_HACK_CATALOG.map((m) => [m.id, m]))
