@@ -1,6 +1,7 @@
 import 'server-only'
 
 import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { z } from 'zod'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
@@ -29,7 +30,7 @@ export interface RelationshipContextPayload {
 function getClient(): OpenAI | null {
   const key = process.env.OPENAI_API_KEY?.trim()
   if (!key) return null
-  return new OpenAI({ apiKey: key })
+  return createOpenAIClient(key)
 }
 
 export async function generateOutreachDraft(

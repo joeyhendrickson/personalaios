@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { openaiChatModel } from '@/lib/ai/default-openai-model'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { createClient } from '@/lib/supabase/server'
 
@@ -84,7 +84,7 @@ Write an updated vision statement that:
 Return ONLY the vision statement text. No quotes, no preamble, no markdown.`
 
     const { text } = await generateText({
-      model: openai.chat(resolveOpenAIModelId()),
+      model: openaiChatModel(resolveOpenAIModelId()),
       messages: [
         { role: 'system', content: 'Return only the vision statement text.' },
         { role: 'user', content: prompt },

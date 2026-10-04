@@ -1,6 +1,6 @@
 import 'server-only'
 
-import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 import type { AboutMeAttribute } from './attributes'
@@ -19,7 +19,7 @@ export async function generateMyersBriggsAndRecommendations(input: {
   myers_briggs_rationale: string
   recommendations: AboutMeRecommendations
 } | null> {
-  const openai = new OpenAI({ apiKey: input.apiKey })
+  const openai = createOpenAIClient(input.apiKey)
   const model = resolveOpenAIModelId()
   const startMs = Date.now()
 

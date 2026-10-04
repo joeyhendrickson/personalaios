@@ -1,4 +1,5 @@
 import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 import { WRITE_IN_MY_VOICE_MODULE_ID } from './constants'
@@ -29,7 +30,7 @@ export class WriteInMyVoiceAnalyzer {
     apiKey: string,
     private usageCtx?: { userId: string; route: string }
   ) {
-    this.openai = new OpenAI({ apiKey })
+    this.openai = createOpenAIClient(apiKey)
   }
 
   async analyzeVoice(

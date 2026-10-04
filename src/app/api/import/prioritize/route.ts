@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 
@@ -34,9 +34,7 @@ export async function POST(request: NextRequest) {
       // Check if OpenAI API key is available and has access
       if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY !== 'your_openai_api_key_here') {
         // Initialize OpenAI client
-        const openai = new OpenAI({
-          apiKey: process.env.OPENAI_API_KEY,
-        })
+        const openai = createOpenAIClient(process.env.OPENAI_API_KEY)
 
         // Create a comprehensive prompt for AI prioritization
         const prompt = `

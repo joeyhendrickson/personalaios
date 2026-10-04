@@ -1,4 +1,5 @@
 import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 
@@ -40,7 +41,7 @@ export class VoiceAnalyzer {
     apiKey: string,
     private usageCtx?: { userId: string; route: string }
   ) {
-    this.openai = new OpenAI({ apiKey })
+    this.openai = createOpenAIClient(apiKey)
   }
 
   async analyzeVoice(posts: SocialMediaPost[]): Promise<VoiceAnalysisResult> {

@@ -1,4 +1,5 @@
 import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 
 export interface KnowledgeCard {
@@ -93,9 +94,7 @@ export class AIService {
   private openai: OpenAI
 
   constructor(apiKey?: string) {
-    this.openai = new OpenAI({
-      apiKey: apiKey || process.env.OPENAI_API_KEY,
-    })
+    this.openai = createOpenAIClient(apiKey || process.env.OPENAI_API_KEY)
   }
 
   async extractKnowledgeCards(text: string, documentName: string): Promise<KnowledgeCard[]> {

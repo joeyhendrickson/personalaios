@@ -1,4 +1,4 @@
-import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 import { MATERIAL_LABELS, WRITE_IN_MY_VOICE_MODULE_ID } from './constants'
@@ -17,7 +17,7 @@ const MATERIAL_INSTRUCTIONS: Record<string, string> = {
 export async function generateVoiceContent(
   input: GenerateVoiceContentInput
 ): Promise<GeneratedVoiceContent> {
-  const openai = new OpenAI({ apiKey: input.openaiKey })
+  const openai = createOpenAIClient(input.openaiKey)
   const materialLabel = MATERIAL_LABELS[input.materialType]
   const materialGuide =
     MATERIAL_INSTRUCTIONS[input.materialType] ?? 'Write in the requested format.'

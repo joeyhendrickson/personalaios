@@ -1,7 +1,7 @@
 import 'server-only'
 
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { openaiChatModel } from '@/lib/ai/default-openai-model'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { z } from 'zod'
 import {
@@ -473,7 +473,7 @@ Return ONLY valid JSON (no markdown):
 
   try {
     const { text } = await generateText({
-      model: openai.chat(resolveOpenAIModelId()),
+      model: openaiChatModel(resolveOpenAIModelId()),
       messages: [
         { role: 'system', content: 'Return only valid JSON. No markdown fences.' },
         { role: 'user', content: prompt },

@@ -1,5 +1,5 @@
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { openaiChatModel } from '@/lib/ai/default-openai-model'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { aiPlanResponseSchema } from '@/lib/assistant/proposal-schemas'
 
@@ -74,7 +74,7 @@ Return ONLY valid JSON (no markdown):
 
   const modelId = resolveOpenAIModelId()
   const { text } = await generateText({
-    model: openai.chat(modelId),
+    model: openaiChatModel(modelId),
     messages: [
       { role: 'system', content: 'Return only valid JSON. No markdown fences.' },
       { role: 'user', content: prompt },

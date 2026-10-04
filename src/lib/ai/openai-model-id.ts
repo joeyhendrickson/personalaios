@@ -9,6 +9,9 @@
  * If the API returns **`model_not_found`**, this key is tied to your OpenAI **Project** (the id in the
  * error): that project is not allowed to use this model yet — fix in OpenAI (org/plan, model access,
  * or a key from a project that has GPT-6.1 Sol enabled), not in this repo.
+ *
+ * Sol rejects custom `temperature` / `top_p` and Chat Completions `max_tokens`.
+ * `createOpenAIClient` and `defaultOpenaiModel` strip or rewrite those fields.
  */
 export const OPENAI_DEFAULT_CHAT_MODEL_ID = 'gpt-6.1-sol' as const
 export const OPENAI_FALLBACK_CHAT_MODEL_ID = OPENAI_DEFAULT_CHAT_MODEL_ID

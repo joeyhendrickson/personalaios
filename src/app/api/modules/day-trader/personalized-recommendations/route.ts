@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 
 function getOpenAIClient() {
   const apiKey = process.env.OPENAI_API_KEY?.trim()
   if (!apiKey) return null
-  return new OpenAI({ apiKey })
+  return createOpenAIClient(apiKey)
 }
 
 interface DashboardData {

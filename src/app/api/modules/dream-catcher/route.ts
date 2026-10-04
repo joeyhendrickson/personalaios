@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { openaiChatModel } from '@/lib/ai/default-openai-model'
 import { env } from '@/lib/env'
 import { resolveOpenAIFallbackModelId, resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import {
@@ -279,7 +279,7 @@ RESPONSE FORMAT (JSON only):
 
   async function callModel(modelId: string) {
     const result = await generateText({
-      model: openai.chat(modelId),
+      model: openaiChatModel(modelId),
       messages: [
         {
           role: 'system',

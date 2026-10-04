@@ -6,7 +6,7 @@ import { queryAdvisorVectors } from './client'
 import { DEFAULT_TOP_K, STRONG_MATCH_SCORE } from './config'
 import type { AdvisorRetrievedChunk, AdvisorVectorRetrieveResult } from './types'
 import { createAdminClient } from '@/lib/supabaseAdmin'
-import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 
 export type RetrievalPass = {
   passNumber: number
@@ -269,7 +269,7 @@ async function refineQueryBasedOnResults(input: {
     .join('\n')
 
   try {
-    const openai = new OpenAI({ apiKey })
+    const openai = createOpenAIClient(apiKey)
     const completion = await openai.chat.completions.create({
       model: resolveOpenAIModelId(),
       temperature: 0.3,

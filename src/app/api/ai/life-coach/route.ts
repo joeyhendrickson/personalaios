@@ -443,7 +443,6 @@ Remember: Be genuinely helpful, acknowledge their efforts, and provide specific 
         content: prompt,
       },
     ],
-    temperature: 0.7,
   })
 
   let parsedResponse

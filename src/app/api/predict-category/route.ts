@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 
@@ -42,9 +42,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    const openai = new OpenAI({
-      apiKey: openaiApiKey,
-    })
+    const openai = createOpenAIClient(openaiApiKey)
 
     const prompt = `You are a productivity expert. Analyze the following goal/task and predict which category it belongs to.
 

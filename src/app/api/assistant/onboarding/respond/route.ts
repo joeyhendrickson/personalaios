@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { openaiChatModel } from '@/lib/ai/default-openai-model'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 
 const bodySchema = z.object({
@@ -40,7 +40,7 @@ async function proposeGoalsFromVision(vision: Record<string, unknown>) {
 
   const modelId = resolveOpenAIModelId()
   const { text } = await generateText({
-    model: openai.chat(modelId),
+    model: openaiChatModel(modelId),
     messages: [
       { role: 'system', content: 'Return only valid JSON. No extra text.' },
       { role: 'user', content: prompt },

@@ -2,7 +2,7 @@
  * AI summarization for large module context payloads (runs during cache refresh).
  */
 import { generateText } from 'ai'
-import { openai } from '@ai-sdk/openai'
+import { openaiChatModel } from '@/lib/ai/default-openai-model'
 import { env } from '@/lib/env'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterVercelSdkCall } from '@/lib/ai/usage-logger'
@@ -62,7 +62,7 @@ ${payload}`
 
   try {
     const result = await generateText({
-      model: openai.chat(modelId),
+      model: openaiChatModel(modelId),
       messages: [
         { role: 'system', content: 'Return only a JSON array. No markdown.' },
         { role: 'user', content: prompt },

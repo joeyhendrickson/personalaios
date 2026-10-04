@@ -1,6 +1,7 @@
 import 'server-only'
 
 import OpenAI from 'openai'
+import { createOpenAIClient } from '@/lib/openai'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import { logAfterOpenAIRestCall } from '@/lib/ai/usage-logger'
 import { estimatePersonalityConfidence, sanitizeAttributes } from './attributes'
@@ -130,7 +131,7 @@ export class AboutMePersonalityAnalyzer {
     apiKey: string,
     private usageCtx?: { userId: string; route: string }
   ) {
-    this.openai = new OpenAI({ apiKey })
+    this.openai = createOpenAIClient(apiKey)
   }
 
   async analyze(documents: AboutMeDoc[]): Promise<AboutMePersonalityProfile> {
