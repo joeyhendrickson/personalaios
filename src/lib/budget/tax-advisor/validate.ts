@@ -65,61 +65,64 @@ export function parseProfile(raw: unknown, year = new Date().getFullYear()): Tax
 
 export function parseActivities(raw: unknown): TaxAdvisorActivity[] {
   if (!Array.isArray(raw)) return []
-  return raw
-    .map((row, index) => {
-      const source = row && typeof row === 'object' ? (row as Record<string, unknown>) : {}
-      const kind = asString(source.kind, 'schedule_c')
-      const name = asString(source.name)
-      if (!name) return null
-      return {
-        id: asString(source.id) || undefined,
-        name,
-        kind: (TAX_ACTIVITY_KINDS as readonly string[]).includes(kind)
-          ? (kind as TaxActivityKind)
-          : 'schedule_c',
-        keywords: asStringArray(source.keywords),
-        notes: asString(source.notes),
-        sort_order: Math.round(asNumber(source.sort_order, index)),
-      } satisfies TaxAdvisorActivity
+  const activities: TaxAdvisorActivity[] = []
+  raw.forEach((row, index) => {
+    const source = row && typeof row === 'object' ? (row as Record<string, unknown>) : {}
+    const kind = asString(source.kind, 'schedule_c')
+    const name = asString(source.name)
+    if (!name) return
+    const id = asString(source.id)
+    activities.push({
+      ...(id ? { id } : {}),
+      name,
+      kind: (TAX_ACTIVITY_KINDS as readonly string[]).includes(kind)
+        ? (kind as TaxActivityKind)
+        : 'schedule_c',
+      keywords: asStringArray(source.keywords),
+      notes: asString(source.notes),
+      sort_order: Math.round(asNumber(source.sort_order, index)),
     })
-    .filter((row): row is TaxAdvisorActivity => row != null)
+  })
+  return activities
 }
 
 export function parseRules(raw: unknown): TaxAdvisorCategoryRule[] {
   if (!Array.isArray(raw)) return []
-  return raw
-    .map((row) => {
-      const source = row && typeof row === 'object' ? (row as Record<string, unknown>) : {}
-      const keyword = asString(source.keyword)
-      const bucket = asString(source.bucket)
-      if (!keyword || !(TAX_BUCKETS as readonly string[]).includes(bucket)) return null
-      return {
-        id: asString(source.id) || undefined,
-        keyword,
-        bucket: bucket as TaxBucket,
-        activity_id: asString(source.activity_id) || null,
-      } satisfies TaxAdvisorCategoryRule
+  const rules: TaxAdvisorCategoryRule[] = []
+  for (const row of raw) {
+    const source = row && typeof row === 'object' ? (row as Record<string, unknown>) : {}
+    const keyword = asString(source.keyword)
+    const bucket = asString(source.bucket)
+    if (!keyword || !(TAX_BUCKETS as readonly string[]).includes(bucket)) continue
+    const id = asString(source.id)
+    rules.push({
+      ...(id ? { id } : {}),
+      keyword,
+      bucket: bucket as TaxBucket,
+      activity_id: asString(source.activity_id) || null,
     })
-    .filter((row): row is TaxAdvisorCategoryRule => row != null)
+  }
+  return rules
 }
 
 export function parsePlannedExpenses(raw: unknown): TaxAdvisorPlannedExpense[] {
   if (!Array.isArray(raw)) return []
-  return raw
-    .map((row) => {
-      const source = row && typeof row === 'object' ? (row as Record<string, unknown>) : {}
-      const name = asString(source.name)
-      if (!name) return null
-      return {
-        id: asString(source.id) || undefined,
-        activity_id: asString(source.activity_id) || null,
-        name,
-        amount: Math.max(0, asNumber(source.amount, 0)),
-        expected_date: asString(source.expected_date) || null,
-        notes: asString(source.notes),
-      } satisfies TaxAdvisorPlannedExpense
+  const planned: TaxAdvisorPlannedExpense[] = []
+  for (const row of raw) {
+    const source = row && typeof row === 'object' ? (row as Record<string, unknown>) : {}
+    const name = asString(source.name)
+    if (!name) continue
+    const id = asString(source.id)
+    planned.push({
+      ...(id ? { id } : {}),
+      activity_id: asString(source.activity_id) || null,
+      name,
+      amount: Math.max(0, asNumber(source.amount, 0)),
+      expected_date: asString(source.expected_date) || null,
+      notes: asString(source.notes),
     })
-    .filter((row): row is TaxAdvisorPlannedExpense => row != null)
+  }
+  return planned
 }
 
 export function parseSettings(raw: unknown, year = new Date().getFullYear()): TaxAdvisorSettings {
