@@ -3,12 +3,8 @@
   "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" != \"main\" ]",
   "crons": [
     {
-      "path": "/api/cron/check-trials",
-      "schedule": "0 */12 * * *"
-    },
-    {
       "path": "/api/cron/email-alerts",
-      "schedule": "10 * * * *"
+      "schedule": "0 14 * * *"
     }
   ]
 }
