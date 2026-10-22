@@ -661,6 +661,50 @@ function extractHabitMaster(
   return summary
 }
 
+function extractFearsToAction(
+  moduleId: string,
+  data: Record<string, unknown[]>
+): ModuleContextSummary {
+  const summary = emptySummary(moduleId)
+  const sessions = [...pickRows(data, 'fears_to_action_sessions')].sort((a, b) =>
+    String(b.updated_at || b.completed_at || b.created_at || '').localeCompare(
+      String(a.updated_at || a.completed_at || a.created_at || '')
+    )
+  )
+  const fears = pickRows(data, 'fears_to_action_fears')
+  const actions = pickRows(data, 'fears_to_action_actions')
+
+  summary.recordCount = sessions.length + fears.length + actions.length
+  if (summary.recordCount === 0) return summary
+  summary.hasData = true
+
+  const latest = sessions[0]
+  if (latest) {
+    summary.objectiveFacts.push(
+      `Fears to Action: ${fears.length} fears, ${actions.length} actions${latest.minutes_spent ? `, ${str(latest.minutes_spent)} minutes` : ''}`
+    )
+    if (latest.conclusion) {
+      summary.recentHighlights.push(str(latest.conclusion, 180))
+    }
+  }
+
+  const rankedFears = [...fears].sort((a, b) => Number(b.severity ?? 0) - Number(a.severity ?? 0))
+  for (const fear of rankedFears.slice(0, 3)) {
+    summary.subjectiveNotes.push(`Fear (${str(fear.severity)}/10): ${str(fear.title, 120)}`)
+    if (fear.worst_case) summary.subjectiveNotes.push(`Worst case: ${str(fear.worst_case, 120)}`)
+  }
+
+  const rankedActions = [...actions].sort(
+    (a, b) => Number(b.priority_score ?? 0) - Number(a.priority_score ?? 0)
+  )
+  for (const action of rankedActions.slice(0, 4)) {
+    summary.objectiveFacts.push(
+      `Action (${str(action.kind)}): ${str(action.title, 100)}${action.aligned_goal_title ? ` → ${str(action.aligned_goal_title, 60)}` : ''}`
+    )
+  }
+  return summary
+}
+
 function extractGeneric(moduleId: string, data: Record<string, unknown[]>): ModuleContextSummary {
   const summary = emptySummary(moduleId)
   let count = 0
@@ -696,6 +740,7 @@ const EXTRACTORS: Record<
   'write-in-my-voice': (id, d) => extractWriteInMyVoice(id, d),
   'about-me': (id, d) => extractAboutMe(id, d),
   'sobriety-tracker': (id, d) => extractSobriety(id, d),
+  'fears-to-action': (id, d) => extractFearsToAction(id, d),
   'grocery-optimizer': (id, d) => extractGrocery(id, d),
   'calendar-ai': (id, d) => extractCalendar(id, d),
   'habit-master': (id, d) => extractHabitMaster(id, d),

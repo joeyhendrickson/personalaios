@@ -36,6 +36,7 @@ import {
   ShoppingCart,
   Users,
   Mail,
+  Flame,
 } from 'lucide-react'
 import { resolveLifeHackModule, type ResolvedModuleRecommendation } from '@/lib/life-hacks/catalog'
 
@@ -96,6 +97,7 @@ const moduleIconsById: Record<string, React.ReactNode> = {
   'about-me': <User className="h-5 w-5" />,
   'sobriety-tracker': <Shield className="h-5 w-5" />,
   'email-alerts': <Mail className="h-5 w-5" />,
+  'fears-to-action': <Flame className="h-5 w-5" />,
 }
 
 const moduleCategoriesById: Record<string, string> = {
@@ -115,6 +117,7 @@ const moduleCategoriesById: Record<string, string> = {
   'about-me': 'Wellness',
   'sobriety-tracker': 'Wellness',
   'email-alerts': 'Productivity',
+  'fears-to-action': 'Wellness',
 }
 
 function normalizeModuleRecommendation(rec: {

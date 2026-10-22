@@ -86,6 +86,40 @@ describe('buildModuleSummaryForModule about-me', () => {
   })
 })
 
+describe('buildModuleSummaryForModule fears-to-action', () => {
+  it('summarizes ranked fears and actions for advisor context', () => {
+    const summary = buildModuleSummaryForModule('fears-to-action', {
+      fears_to_action_sessions: [
+        {
+          status: 'complete',
+          minutes_spent: 18,
+          conclusion:
+            'You spent 18 minutes ranking 4 actions that protect the visa and the budget.',
+        },
+      ],
+      fears_to_action_fears: [
+        { title: 'Going broke', severity: 8, worst_case: 'Run out of runway this year' },
+        { title: 'Losing work ethic', severity: 9, worst_case: 'Faith in myself drops' },
+      ],
+      fears_to_action_actions: [
+        {
+          title: 'Write this week’s budget',
+          kind: 'task',
+          priority_score: 18,
+          aligned_goal_title: 'Stay solvent',
+        },
+        { title: 'Apply for visa', kind: 'fire', priority_score: 19.25 },
+      ],
+    })
+
+    expect(summary.hasData).toBe(true)
+    expect(summary.objectiveFacts.some((fact) => fact.includes('2 fears'))).toBe(true)
+    expect(summary.subjectiveNotes.some((note) => note.includes('Losing work ethic'))).toBe(true)
+    expect(summary.objectiveFacts.some((fact) => fact.includes('Apply for visa'))).toBe(true)
+    expect(summary.recentHighlights[0]).toContain('18 minutes')
+  })
+})
+
 describe('buildModuleSummaryForModule sobriety-tracker', () => {
   it('summarizes sober vs drinking days and influence places', () => {
     const summary = buildModuleSummaryForModule('sobriety-tracker', {

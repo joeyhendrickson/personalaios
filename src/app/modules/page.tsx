@@ -36,6 +36,7 @@ import {
   Gift,
   User,
   Mail,
+  Flame,
 } from 'lucide-react'
 import RatingStars from '@/components/rating-stars'
 import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
@@ -239,6 +240,25 @@ const modules: Module[] = [
       'Dream Identification',
       'Vision Creation',
       'Goal Generation',
+    ],
+    need: 'find-direction',
+  },
+  {
+    id: 'fears-to-action',
+    title: 'Fears to Action Method',
+    description:
+      'Inventory your fears, name the worst and best cases, list what you can control, and turn the ranked actions into tasks, projects, or fires.',
+    category: 'Wellness',
+    icon: <Flame className="h-8 w-8" />,
+    status: 'available',
+    features: [
+      'Fear inventory',
+      'Worst and best cases',
+      'Controllable actions',
+      'Impact ranking',
+      'Tasks, projects, and fires',
+      'Goal alignment',
+      'Saved context for the Advisor',
     ],
     need: 'find-direction',
   },
@@ -628,6 +648,21 @@ const MODULE_KEYWORDS: Record<string, string[]> = {
     'addiction',
     'quit drinking',
     'money saved',
+  ],
+  'fears-to-action': [
+    'fear',
+    'fears',
+    'afraid',
+    'anxiety',
+    'worst case',
+    'best case',
+    'fire',
+    'fires',
+    'risk',
+    'risks',
+    'mitigate',
+    'inventory',
+    'prioritize',
   ],
   'email-alerts': [
     'email',

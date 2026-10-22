@@ -2997,10 +2997,12 @@ export default function BudgetOptimizerModule() {
                       })
                     })
 
-                    // Calculate total cash from manual entries (positive amounts for investments/assets)
+                    // Calculate total cash from manual entries (positive investments, assets, and other)
                     const totalCashFromManual = manualAccounts.reduce((sum, acc) => {
                       if (
-                        (acc.account_type === 'investment' || acc.account_type === 'asset') &&
+                        (acc.account_type === 'investment' ||
+                          acc.account_type === 'asset' ||
+                          acc.account_type === 'other') &&
                         acc.amount > 0
                       ) {
                         return sum + acc.amount

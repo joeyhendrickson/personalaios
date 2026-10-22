@@ -77,6 +77,11 @@ export const MODULE_TABLE_MAPPINGS: Record<string, string[]> = {
   ],
   'calendar-ai': ['calendar_connections', 'calendar_preferences'],
   'dream-catcher': ['dream_catcher_sessions', 'user_vision'],
+  'fears-to-action': [
+    'fears_to_action_sessions',
+    'fears_to_action_fears',
+    'fears_to_action_actions',
+  ],
   'time-blocker': ['time_blocks', 'discussion_sessions'],
   'post-creator': ['post_creator_jobs', 'post_creator_posts', 'post_creator_voice_profiles'],
   'project-plan-builder': ['project_plan_builder_jobs', 'project_plan_builder_projects'],
@@ -164,6 +169,13 @@ export const MODULE_ADVISORY_CATEGORIES: Record<string, string[]> = {
     'prioritizing tasks',
   ],
   'dream-catcher': ['vision casting', 'spiritual growth', 'goal planning', 'personal needs'],
+  'fears-to-action': [
+    'emotional stability',
+    'vision casting',
+    'goal planning',
+    'trauma management',
+    'life management',
+  ],
 }
 
 const FALLBACK_PATTERNS = [

@@ -137,6 +137,15 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
       'Daily emails that pull you back into LifeStacks with real tasks, habits, calendar, and energy.',
     coachHint: 'For daily email reminders, accountability, and getting back into LifeStacks',
   },
+  {
+    id: 'fears-to-action',
+    title: 'Fears to Action Method',
+    category: 'Wellness',
+    description:
+      'Turn a fear inventory into ranked, controllable actions that can become tasks, projects, or fires.',
+    coachHint:
+      'For converting named fears into next actions, risk mitigation, and emergency items (fires)',
+  },
 ]
 
 const byId = new Map(LIFE_HACK_CATALOG.map((m) => [m.id, m]))

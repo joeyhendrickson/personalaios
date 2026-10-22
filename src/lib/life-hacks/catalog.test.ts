@@ -11,6 +11,15 @@ describe('LIFE_HACK_CATALOG', () => {
     })
   })
 
+  it('lists Fears to Action Method so it appears in Available Stacks', () => {
+    const fears = LIFE_HACK_CATALOG.find((module) => module.id === 'fears-to-action')
+    expect(fears).toMatchObject({
+      id: 'fears-to-action',
+      title: 'Fears to Action Method',
+      category: 'Wellness',
+    })
+  })
+
   it('lists About Me so it appears in Available Stacks', () => {
     const aboutMe = LIFE_HACK_CATALOG.find((module) => module.id === 'about-me')
     expect(aboutMe).toMatchObject({

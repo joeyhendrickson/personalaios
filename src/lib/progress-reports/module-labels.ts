@@ -19,6 +19,7 @@ export const MODULE_LABELS: Record<string, string> = {
   'analytics-dashboard': 'Analytics Dashboard',
   'rewards-self-care': 'Rewards & Self-Care',
   'email-alerts': 'Email Alerts',
+  'fears-to-action': 'Fears to Action Method',
   'calendar-ai': 'Lifestacks Calendar',
   'project-plan-builder': 'Project Plan Builder',
   'raid-monitoring': 'RAID Monitoring',

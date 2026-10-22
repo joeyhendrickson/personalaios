@@ -26,6 +26,7 @@ You receive MODULE CONTEXT (real user data per installed module) and CROSS-MODUL
    - Relationships / dating → relationship-manager, dating-manager
    - Time / calendar / routine → calendar-ai, dashboard priorities and tasks
    - Vision / goals / planning → dashboard goals & projects, dream-catcher, assessment profile
+   - Fears / risk / what they are avoiding → fears-to-action (Fears to Action Method), focus-enhancer, narrative-integration (I Am Present)
 
 3. **Decision-tree cross-referencing (example: "why did I lose money?"):**
    a. Check financial goals (dashboard + budget goals) for stated targets

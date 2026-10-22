@@ -415,6 +415,36 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
       ],
     },
   },
+  'fears-to-action': {
+    en: {
+      title: 'Fears to Action Method',
+      description:
+        'Inventory your fears, name the worst and best cases, list what you can control, and turn the ranked actions into tasks, projects, or fires.',
+      features: [
+        'Fear inventory',
+        'Worst and best cases',
+        'Controllable actions',
+        'Impact ranking',
+        'Tasks, projects, and fires',
+        'Goal alignment',
+        'Saved context for the Advisor',
+      ],
+    },
+    es: {
+      title: 'Método Miedos a Acción',
+      description:
+        'Inventaria tus miedos, nombra el peor y el mejor caso, lista lo que puedes controlar y convierte las acciones priorizadas en tareas, proyectos o emergencias.',
+      features: [
+        'Inventario de miedos',
+        'Peor y mejor caso',
+        'Acciones controlables',
+        'Prioridad por impacto',
+        'Tareas, proyectos y emergencias',
+        'Alineación con metas',
+        'Contexto guardado para el Asesor',
+      ],
+    },
+  },
   'email-alerts': {
     en: {
       title: 'Email Alerts',

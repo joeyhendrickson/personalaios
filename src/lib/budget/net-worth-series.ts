@@ -46,7 +46,12 @@ export function manualNetWorthContribution(manualAccounts: ManualAccountRow[]): 
   let cash = 0
   let owed = 0
   for (const acc of manualAccounts) {
-    if ((acc.account_type === 'investment' || acc.account_type === 'asset') && acc.amount > 0) {
+    if (
+      (acc.account_type === 'investment' ||
+        acc.account_type === 'asset' ||
+        acc.account_type === 'other') &&
+      acc.amount > 0
+    ) {
       cash += acc.amount
     }
     if (acc.account_type === 'loan' || acc.amount < 0) {

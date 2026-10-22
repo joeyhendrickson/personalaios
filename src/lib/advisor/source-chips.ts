@@ -20,6 +20,7 @@ const MODULE_LABELS: Record<string, string> = {
   'calendar-ai': 'Calendar',
   'email-alerts': 'Email Alerts',
   'dream-catcher': 'Dreams',
+  'fears-to-action': 'Fears to Action',
 }
 
 export function moduleLabel(moduleId: string): string {

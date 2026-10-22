@@ -208,7 +208,7 @@ Return JSON:
   "ctaPath": "/dashboard or a real module path"
 }
 
-Allowed hrefs: /dashboard /modules/calendar-ai /modules/fitness-tracker /modules/gratitude-journal /modules/narrative-integration /modules/dream-catcher /modules/email-alerts
+Allowed hrefs: /dashboard /modules/calendar-ai /modules/fitness-tracker /modules/gratitude-journal /modules/narrative-integration /modules/dream-catcher /modules/fears-to-action /modules/email-alerts
 Use 3-5 items. Site root is ${getSiteUrl()}.`,
         },
       ],
