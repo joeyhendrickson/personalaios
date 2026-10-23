@@ -8,7 +8,9 @@ import {
   getIntakeCap,
   getIntakeQuestionContext,
   getStreamlinedPhaseInstructions,
+  isSectionCompletion,
   isVisionAcceptance,
+  nextStreamlinedPhase,
   normalizeDreamCatcherPath,
   normalizeDreamCatcherPhase,
   type DreamCatcherPath,
@@ -74,7 +76,9 @@ export async function POST(request: NextRequest) {
       userData,
       conversation_history,
       body.personality_question_index ?? body.intake_question_index ?? 0,
-      Boolean(body.vision_accepted) || isVisionAcceptance(message),
+      Boolean(body.vision_accepted) ||
+        Boolean(assessment_data?.vision_accepted) ||
+        isVisionAcceptance(message),
       intakePath
     )
 
@@ -174,6 +178,14 @@ async function generateDreamCatcherResponse(
   const intakeCap = getIntakeCap(path)
   const normalizedPhase = normalizeDreamCatcherPhase(currentPhase)
   const clampedIndex = Math.min(Math.max(intakeQuestionIndex, 0), intakeCap)
+  const sectionComplete =
+    normalizedPhase === 'intake' || normalizedPhase === 'confirm'
+      ? false
+      : normalizedPhase === 'vision'
+        ? visionAccepted || isSectionCompletion(message)
+        : isSectionCompletion(message)
+  const upcomingPhase = sectionComplete ? nextStreamlinedPhase(normalizedPhase) : null
+  const generatePhase = upcomingPhase ?? normalizedPhase
 
   // Hard stop: after all intake questions, move to vision without another AI call on stale index
   if (normalizedPhase === 'intake' && clampedIndex >= intakeCap) {
@@ -186,8 +198,8 @@ async function generateDreamCatcherResponse(
     }
   }
 
-  const phaseInstruction = getStreamlinedPhaseInstructions(normalizedPhase, clampedIndex, path)
-  const intakeContext = getIntakeQuestionContext(clampedIndex, normalizedPhase, path)
+  const phaseInstruction = getStreamlinedPhaseInstructions(generatePhase, clampedIndex, path)
+  const intakeContext = getIntakeQuestionContext(clampedIndex, generatePhase, path)
 
   const hasExistingDashboard =
     userData.goals.length > 0 || userData.projects.length > 0 || userData.habits.length > 0
@@ -233,16 +245,17 @@ INSTRUCTIONS:
 3. In assessment_data, include ONLY NEW extracted items per array field (server merges and deduplicates)
 4. Use next_phase values only from: intake, vision, goals, projects, tasks, summary, confirm
 5. Cascade in order: finalize goals (${DREAM_CATCHER_LIMITS.goals.min}-${DREAM_CATCHER_LIMITS.goals.max}) → then projects (${DREAM_CATCHER_LIMITS.projects.min}-${DREAM_CATCHER_LIMITS.projects.max}) → then tasks (${DREAM_CATCHER_LIMITS.tasks.min}-${DREAM_CATCHER_LIMITS.tasks.max})
-6. In goals phase: ONLY goals_generated — then next_phase "projects"
-7. In projects phase: ONLY project_ideas (milestones/strategies, NOT goal copies) — then next_phase "tasks"
-8. In tasks phase: ONLY task_ideas (concrete tactics linked to projects) — then next_phase "summary"
-9. In summary phase, write person_summary (who_you_are, vision, goals, narrative) and life_plan_summary — then move to confirm
-10. In confirm phase, do not ask questions — point the user to Take The Next Step (that stores the summary and is when they arrive at their dashboard)
-11. Never mention remaining questions, totals, or how long this will take
-12. Treat tap-chip replies and "Skip this one" as complete answers; skip covered themes and end intake early when you have enough for a Life Plan
-13. On STORY BEATS: ask for scenes (who/where/what happened). Infer goals, blockers, people, and habits from the story — do not ask them to name their conclusions
-14. In vision phase, stay on vision until the user keeps/accepts the painted vision; do not push anything to the dashboard
-15. Return ONLY valid JSON — no markdown fences
+6. In goals phase: ONLY goals_generated — ask if those goal details are complete before leaving goals
+7. In projects phase: ONLY project_ideas (milestones/strategies, NOT goal copies) — ask if those project details are complete
+8. In tasks phase: ONLY task_ideas (concrete tactics linked to projects) — ask if those first steps are complete
+9. In summary phase, write person_summary (who_you_are, vision, goals, narrative) and life_plan_summary — ask if the Life Plan is complete
+10. When the user just confirmed the previous section, begin this section in detail and still ask if THIS section is complete before advancing again
+11. In confirm phase, do not ask questions — point the user to Take The Next Step (that stores the summary and is when they arrive at their dashboard)
+12. Never mention remaining questions, totals, or how long this will take
+13. Treat tap-chip replies and "Skip this one" as complete answers; skip covered themes and end intake early when you have enough for a Life Plan
+14. On STORY BEATS: ask for scenes (who/where/what happened). Infer goals, blockers, people, and habits from the story — do not ask them to name their conclusions
+15. In vision phase, stay on vision until the user says the painted vision is complete; do not push anything to the dashboard
+16. Return ONLY valid JSON — no markdown fences
 
 RESPONSE FORMAT (JSON only):
 {
@@ -291,7 +304,6 @@ RESPONSE FORMAT (JSON only):
           content: prompt,
         },
       ],
-      temperature: 0.8,
     })
     return result.text
   }
@@ -370,10 +382,7 @@ RESPONSE FORMAT (JSON only):
   ;(parsedResponse.assessment_data as Record<string, unknown>).intake_path = path
 
   // Goals phase: replace goals array when AI sends a full finalized set
-  if (
-    normalizedPhase === 'goals' &&
-    Array.isArray(parsedResponse.assessment_data?.goals_generated)
-  ) {
+  if (generatePhase === 'goals' && Array.isArray(parsedResponse.assessment_data?.goals_generated)) {
     const incoming = (parsedResponse.assessment_data as Record<string, unknown>)
       .goals_generated as unknown[]
     if (incoming.length >= DREAM_CATCHER_LIMITS.goals.min) {
@@ -386,7 +395,7 @@ RESPONSE FORMAT (JSON only):
 
   // Projects phase: replace project_ideas when AI sends a full finalized set
   if (
-    normalizedPhase === 'projects' &&
+    generatePhase === 'projects' &&
     Array.isArray(parsedResponse.assessment_data?.project_ideas)
   ) {
     const incoming = (parsedResponse.assessment_data as Record<string, unknown>)
@@ -400,7 +409,7 @@ RESPONSE FORMAT (JSON only):
   }
 
   // Tasks phase: replace task_ideas when AI sends a full finalized set
-  if (normalizedPhase === 'tasks' && Array.isArray(parsedResponse.assessment_data?.task_ideas)) {
+  if (generatePhase === 'tasks' && Array.isArray(parsedResponse.assessment_data?.task_ideas)) {
     const incoming = (parsedResponse.assessment_data as Record<string, unknown>)
       .task_ideas as unknown[]
     if (incoming.length >= DREAM_CATCHER_LIMITS.tasks.min) {
@@ -411,51 +420,17 @@ RESPONSE FORMAT (JSON only):
     }
   }
 
-  // Enforce cascade: don't skip projects/tasks phases
   const merged = parsedResponse.assessment_data as Record<string, unknown>
-  const goalCount = Array.isArray(merged?.goals_generated) ? merged.goals_generated.length : 0
-  const projectCount = Array.isArray(merged?.project_ideas) ? merged.project_ideas.length : 0
-  const taskCount = Array.isArray(merged?.task_ideas) ? merged.task_ideas.length : 0
-
-  if (
-    normalizedPhase === 'goals' &&
-    parsedResponse.next_phase === 'summary' &&
-    goalCount >= DREAM_CATCHER_LIMITS.goals.min
-  ) {
-    parsedResponse.next_phase = 'projects'
-  }
-  if (
-    normalizedPhase === 'projects' &&
-    parsedResponse.next_phase === 'summary' &&
-    projectCount >= DREAM_CATCHER_LIMITS.projects.min
-  ) {
-    parsedResponse.next_phase = 'tasks'
-  }
-  if (normalizedPhase === 'tasks' && parsedResponse.next_phase === 'confirm') {
-    parsedResponse.next_phase = 'summary'
-  }
-  if (
-    (normalizedPhase === 'goals' || normalizedPhase === 'projects') &&
-    parsedResponse.next_phase === 'confirm'
-  ) {
-    parsedResponse.next_phase =
-      goalCount >= DREAM_CATCHER_LIMITS.goals.min &&
-      projectCount < DREAM_CATCHER_LIMITS.projects.min
-        ? 'projects'
-        : taskCount < DREAM_CATCHER_LIMITS.tasks.min
-          ? 'tasks'
-          : 'summary'
+  if (normalizedPhase === 'vision' && sectionComplete) {
+    merged.vision_accepted = true
   }
 
-  // Hold on the painted vision until the user keeps it — never skip to dashboard items.
-  const visionText =
-    typeof merged?.vision_statement === 'string' ? merged.vision_statement.trim() : ''
-  const acceptedVision = visionAccepted || isVisionAcceptance(message)
-  if (normalizedPhase === 'vision' && visionText.length > 0 && !acceptedVision) {
-    parsedResponse.next_phase = 'vision'
-  }
-  if (normalizedPhase === 'vision' && visionText.length > 0 && acceptedVision) {
-    parsedResponse.next_phase = 'goals'
+  if (normalizedPhase === 'intake') {
+    // Intake cap is handled above.
+  } else if (upcomingPhase) {
+    parsedResponse.next_phase = upcomingPhase
+  } else if (normalizedPhase !== 'confirm') {
+    parsedResponse.next_phase = normalizedPhase
   }
 
   return parsedResponse

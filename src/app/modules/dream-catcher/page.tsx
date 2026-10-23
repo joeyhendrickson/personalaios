@@ -34,7 +34,9 @@ import {
   getJourneyBeatLabel,
   getReplyChips,
   isStoryIntakeTheme,
+  isSectionCompletion,
   isVisionAcceptance,
+  nextStreamlinedPhase,
   JOURNEY_BEATS,
   normalizeDreamCatcherPath,
   normalizeDreamCatcherPhase,
@@ -806,16 +808,26 @@ function DreamCatcherModuleContent() {
           setAssessmentData(mergedAssessment)
         }
 
-        const acceptedNow =
-          visionAccepted || Boolean(overrides?.visionAccepted) || isVisionAcceptance(messageText)
-        if (acceptedNow && !visionAccepted) {
-          setVisionAccepted(true)
-          mergedAssessment = { ...mergedAssessment, vision_accepted: true }
-          setAssessmentData(mergedAssessment)
-        }
-
-        const paintedVision = Boolean(mergedAssessment.vision_statement?.trim())
-        if (paintedVision && !acceptedNow && nextPhase !== 'intake' && nextPhase !== 'vision') {
+        const acceptedNow = Boolean(overrides?.visionAccepted) || isSectionCompletion(messageText)
+        if (
+          currentPhase === 'vision' &&
+          (acceptedNow || visionAccepted || isVisionAcceptance(messageText))
+        ) {
+          if (!visionAccepted) {
+            setVisionAccepted(true)
+            mergedAssessment = { ...mergedAssessment, vision_accepted: true }
+            setAssessmentData(mergedAssessment)
+          }
+          nextPhase = 'goals'
+        } else if (acceptedNow) {
+          const upcoming = nextStreamlinedPhase(currentPhase)
+          if (upcoming) nextPhase = upcoming
+        } else if (
+          currentPhase === 'vision' &&
+          !visionAccepted &&
+          nextPhase !== 'intake' &&
+          nextPhase !== 'vision'
+        ) {
           nextPhase = 'vision'
         }
 
@@ -912,10 +924,13 @@ function DreamCatcherModuleContent() {
     if (!next || isLoading) return
     setAssessmentData((prev) => ({ ...prev, vision_statement: next, vision_accepted: true }))
     setVisionAccepted(true)
-    void sendMessageDirectly('Yes — keep this vision. Let’s shape the goals from it.', {
-      visionAccepted: true,
-      visionStatement: next,
-    })
+    void sendMessageDirectly(
+      'Yes — keep this vision. These details are complete. Let’s shape the goals from it.',
+      {
+        visionAccepted: true,
+        visionStatement: next,
+      }
+    )
   }
 
   const handleRefineVision = (prompt: string) => {
@@ -1306,11 +1321,7 @@ function DreamCatcherModuleContent() {
       intakePath ?? 'discovery'
     )
   const replyChips =
-    !isLoading &&
-    normalizedPhase !== 'confirm' &&
-    !showConfirmation &&
-    normalizedPhase !== 'vision' &&
-    intakePath
+    !isLoading && normalizedPhase !== 'confirm' && !showConfirmation && intakePath
       ? getReplyChips(String(normalizedPhase), intakeQuestionIndex, intakePath)
       : []
 

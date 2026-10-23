@@ -13,6 +13,58 @@ export const STREAMLINED_PHASES = [
 ] as const
 export type StreamlinedPhase = (typeof STREAMLINED_PHASES)[number]
 
+export function nextStreamlinedPhase(phase: string): StreamlinedPhase | null {
+  const current = normalizeDreamCatcherPhase(phase)
+  const index = STREAMLINED_PHASES.indexOf(current as StreamlinedPhase)
+  if (index < 0 || index >= STREAMLINED_PHASES.length - 1) return null
+  return STREAMLINED_PHASES[index + 1]
+}
+
+export function isSectionRevision(message: string): boolean {
+  const t = message.trim().toLowerCase()
+  return (
+    /\b(tweak|rewrite|refine|edit|missing|change something|not yet|not complete|not done|not quite|stay on the vision|do not move)\b/.test(
+      t
+    ) || /\b(bolder|softer|more personal|fewer|smaller|more detail|make it)\b/.test(t)
+  )
+}
+
+export function isSectionCompletion(message: string): boolean {
+  if (isSectionRevision(message)) return false
+  const t = message.trim().toLowerCase()
+  if (!t) return false
+  if (
+    t.includes('these details are complete') ||
+    t.includes('this vision is complete') ||
+    t.includes('the vision is complete') ||
+    t.includes('vision is complete') ||
+    t.includes('this section is complete') ||
+    t.includes('details are complete') ||
+    t.includes('keep this vision') ||
+    t.includes('that vision matches') ||
+    t.includes("that's the vibe") ||
+    t.includes('thats the vibe') ||
+    t.includes('this is my vision') ||
+    t.includes('those goals work') ||
+    t.includes('goals are complete') ||
+    t.includes('those projects work') ||
+    t.includes('projects are complete') ||
+    t.includes('first steps look good') ||
+    t.includes('steps are complete') ||
+    t.includes('this plan is complete') ||
+    t.includes('looks right') ||
+    t.includes('lock it in') ||
+    t.includes('ready to move on') ||
+    t.includes("let's move on") ||
+    t.includes('let’s move on')
+  ) {
+    return true
+  }
+  return /^(yes|yeah|yep|yup|done|complete|that's complete|that is complete|looks good|looks complete|i'm good|im good|that works)([.!, ]|$)/.test(
+    t
+  )
+}
+
 export const INTAKE_QUESTION_COUNT = DREAM_CATCHER_LIMITS.intakeQuestions
 
 export const DREAM_CATCHER_PATHS = ['fast', 'discovery'] as const
@@ -268,22 +320,22 @@ Do NOT ask about executive skills inventories or long personality tests. Cap int
     return `
 You are in the VISION phase. Paint a vivid vision_statement (2-3 present-tense sentences) from the stories collected in intake — write it as if you were reporting who they are becoming, not repeating a slogan they never said.
 
-A painted canvas on screen shows the full vision. Keep the chat short — invite them to sit with it, edit it, or tell you what to change. Never mention remaining steps or duration.
+A painted canvas on screen shows the full vision. Keep the chat short — invite them to sit with it, edit it, or tell you what to change. End by asking whether this vision feels complete.
 
-Stay on next_phase "vision" until the user clearly keeps/accepts the vision (e.g. "keep this vision", "that's the vibe", "yes"). If they ask to rewrite (bolder, softer, more personal, or their own edit), update vision_statement and remain on vision. Do NOT move to goals until they accept.
+Stay on next_phase "vision" until they say the vision is complete (e.g. "keep this vision", "these details are complete", "yes"). If they ask to rewrite, update vision_statement and remain on vision. Do NOT move to goals until they confirm it is complete.
 `
   }
 
   if (phase === 'goals') {
     return `
-You are in the GOALS phase. Finalize ONLY the ${DREAM_CATCHER_LIMITS.goals.min}-${DREAM_CATCHER_LIMITS.goals.max} dashboard goals — do not finalize projects or tasks yet.
+You are in the GOALS phase. Define ONLY the ${DREAM_CATCHER_LIMITS.goals.min}-${DREAM_CATCHER_LIMITS.goals.max} dashboard goals in greater detail — do not finalize projects or tasks yet.
 
 Infer the goals from the stories they told. Descriptions should sound like their scenes, not slogans they never said. Do not make them pick "top goals" if the narrative already shows them.
 
 Each goal in goals_generated needs: goal, description (unique — why this matters + how success is measured), category, priority (high|medium|low), timeline, target_value + target_unit.
 
 Replace goals_generated with the final ${DREAM_CATCHER_LIMITS.goals.min}-${DREAM_CATCHER_LIMITS.goals.max} goals (do not append duplicates).
-Present the finalized goals as a short bullet list (one line each), then transition to projects (set next_phase to "projects"). Keep the message under ~3 sentences plus bullets.
+Present the goals as a short bullet list (one line each). Then ask if these goal details are complete. Stay on next_phase "goals" until they confirm. If they want changes, revise and stay on goals.
 `
   }
 
@@ -299,7 +351,7 @@ RULES:
 - Do NOT finalize tasks in this phase — only project_ideas
 
 Replace project_ideas with the final ${DREAM_CATCHER_LIMITS.projects.min}-${DREAM_CATCHER_LIMITS.projects.max} projects (do not append duplicates).
-Present the projects as a short grouped list, then transition to tasks (set next_phase to "tasks"). Keep the message tight — no lectures.
+Present the projects as a short grouped list. Then ask if these project details are complete. Stay on next_phase "projects" until they confirm. If they want changes, revise and stay on projects.
 `
   }
 
@@ -316,7 +368,7 @@ RULES:
 - habit_ideas (up to ${DREAM_CATCHER_LIMITS.habits.max}) may be refined here if mentioned
 
 Replace task_ideas with the final ${DREAM_CATCHER_LIMITS.tasks.min}-${DREAM_CATCHER_LIMITS.tasks.max} tasks (do not append duplicates).
-Present tasks as a short grouped list, then transition to summary (set next_phase to "summary"). Keep the message tight.
+Present tasks as a short grouped list. Then ask if these first-step details are complete. Stay on next_phase "tasks" until they confirm. If they want changes, revise and stay on tasks.
 `
   }
 
@@ -332,7 +384,7 @@ Write a person_summary of this human from their stories:
 
 Also set life_plan_summary to that same narrative (2 short paragraphs). Do not write an essay.
 
-Set person_summary and life_plan_summary in assessment_data. Transition to confirm (set next_phase to "confirm") after presenting the summary.
+Set person_summary and life_plan_summary in assessment_data. Ask if this Life Plan is complete. Stay on next_phase "summary" until they confirm. Then they will lock it in.
 `
   }
 
@@ -599,21 +651,14 @@ const STORY_REPLY_CHIPS: Partial<Record<IntakeTheme, ReplyChip[]>> = {
 }
 
 export function isVisionAcceptance(message: string): boolean {
-  const t = message.trim().toLowerCase()
-  return (
-    t.includes('keep this vision') ||
-    t.includes('that vision matches') ||
-    t.includes("that's the vibe") ||
-    t.includes('thats the vibe') ||
-    t.includes('this is my vision')
-  )
+  return isSectionCompletion(message)
 }
 
 const PHASE_REPLY_CHIPS: Partial<Record<StreamlinedPhase, ReplyChip[]>> = {
   vision: [
     {
-      label: 'Keep this vision',
-      value: 'Yes — keep this vision. Let’s shape the goals from it.',
+      label: 'This vision is complete',
+      value: 'Yes — keep this vision. These details are complete. Let’s shape the goals from it.',
     },
     {
       label: 'Make it bolder',
@@ -631,20 +676,38 @@ const PHASE_REPLY_CHIPS: Partial<Record<StreamlinedPhase, ReplyChip[]>> = {
         'Rewrite the vision in my own voice, more personal and present-tense. Stay on the vision — do not move to goals yet.',
     },
   ],
-  goals: chips(
-    ['Those goals work', 'Those goals work. Keep going.'],
-    ['Tweak the targets', 'Close — please tweak the targets to better match what I said.']
-  ),
-  projects: chips(
-    ['Those projects work', 'Those projects work. Keep going.'],
-    ['Fewer projects', 'A bit much — please keep fewer, more focused projects.']
-  ),
-  tasks: chips(
-    ['Good first steps', 'Those first steps look good. Keep going.'],
-    ['Make them smaller', 'Please make the first steps smaller and more doable this week.']
-  ),
+  goals: [
+    {
+      label: 'These goals are complete',
+      value: 'These goals are complete. Let’s define the projects next.',
+    },
+    {
+      label: 'Tweak the targets',
+      value: 'Close — please tweak the targets to better match what I said. Stay on goals.',
+    },
+  ],
+  projects: [
+    {
+      label: 'These projects are complete',
+      value: 'These projects are complete. Let’s define the first steps next.',
+    },
+    {
+      label: 'Fewer projects',
+      value: 'A bit much — please keep fewer, more focused projects. Stay on projects.',
+    },
+  ],
+  tasks: [
+    {
+      label: 'These steps are complete',
+      value: 'These first steps are complete. Let’s write the Life Plan summary.',
+    },
+    {
+      label: 'Make them smaller',
+      value: 'Please make the first steps smaller and more doable this week. Stay on tasks.',
+    },
+  ],
   summary: [
-    { label: 'Looks right', value: 'The Life Plan looks right. Let’s lock it in.' },
+    { label: 'This plan is complete', value: 'The Life Plan looks right. Let’s lock it in.' },
     {
       label: 'Change something',
       value: 'Almost — please change the parts that do not match what I shared.',
