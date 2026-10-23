@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { composeExerciseConclusion } from '@/lib/fears-to-action/conclude'
-import { loadExercise, loadLifeContext } from '@/lib/fears-to-action/persist'
+import { loadExercise, loadExerciseBundle, loadLifeContext } from '@/lib/fears-to-action/persist'
 import { minutesBetween } from '@/lib/fears-to-action/prioritize'
 import type { FtaValueSummary } from '@/lib/fears-to-action/types'
 import { sessionIdSchema } from '@/lib/fears-to-action/validate'
@@ -67,6 +67,7 @@ export async function POST(request: Request) {
       throw new Error(error?.message || 'Failed to save conclusion')
     }
 
+    const bundle = await loadExerciseBundle(supabase, user.id)
     return NextResponse.json({
       session: {
         ...exercise.session,
@@ -78,6 +79,7 @@ export async function POST(request: Request) {
       },
       fears: exercise.fears,
       actions: exercise.actions,
+      ...bundle,
     })
   } catch (error) {
     console.error('Fears to Action conclude:', error)

@@ -14,6 +14,7 @@ import type {
   FtaAlignmentType,
   FtaFear,
   FtaSession,
+  FtaSessionListItem,
   FtaStep,
   FtaValueSummary,
 } from './types'
@@ -142,6 +143,79 @@ export async function loadLatestSession(
   }
   if (!data) return null
   return mapSession(data as Record<string, unknown>)
+}
+
+export async function loadSessionList(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<FtaSessionListItem[]> {
+  const { data: sessionRows, error } = await supabase
+    .from('fears_to_action_sessions')
+    .select('*')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(40)
+
+  if (error) {
+    if (isMissingFtaTable(error.message)) throw new Error(FTA_MIGRATION_HINT)
+    throw new Error(error.message)
+  }
+
+  const sessions = (sessionRows || []).map((row) => mapSession(row as Record<string, unknown>))
+  if (sessions.length === 0) return []
+
+  const ids = sessions.map((session) => session.id)
+  const [{ data: fearRows }, { data: actionRows }] = await Promise.all([
+    supabase
+      .from('fears_to_action_fears')
+      .select('session_id, title, sort_order')
+      .eq('user_id', userId)
+      .in('session_id', ids)
+      .order('sort_order', { ascending: true }),
+    supabase
+      .from('fears_to_action_actions')
+      .select('session_id')
+      .eq('user_id', userId)
+      .in('session_id', ids),
+  ])
+
+  const fearTitles = new Map<string, string[]>()
+  const fearCounts = new Map<string, number>()
+  for (const row of fearRows || []) {
+    const sessionId = asString(row.session_id)
+    if (!sessionId) continue
+    fearCounts.set(sessionId, (fearCounts.get(sessionId) ?? 0) + 1)
+    const title = asString(row.title).trim()
+    if (!title) continue
+    const list = fearTitles.get(sessionId) ?? []
+    if (list.length < 2) list.push(title)
+    fearTitles.set(sessionId, list)
+  }
+
+  const actionCounts = new Map<string, number>()
+  for (const row of actionRows || []) {
+    const sessionId = asString(row.session_id)
+    actionCounts.set(sessionId, (actionCounts.get(sessionId) ?? 0) + 1)
+  }
+
+  return sessions.map((session) => {
+    const titles = fearTitles.get(session.id) ?? []
+    const fearsCount = fearCounts.get(session.id) ?? session.value_summary?.fears_count ?? 0
+    const actionsCount = session.value_summary?.actions_count ?? actionCounts.get(session.id) ?? 0
+    return {
+      id: session.id,
+      status: session.status,
+      started_at: session.started_at,
+      completed_at: session.completed_at,
+      updated_at: session.updated_at,
+      minutes_spent: session.minutes_spent,
+      fears_count: fearsCount,
+      actions_count: actionsCount,
+      preview:
+        titles.join(' · ') ||
+        (session.status === 'complete' ? 'Completed inventory' : 'In progress'),
+    }
+  })
 }
 
 export async function createSession(supabase: SupabaseClient, userId: string): Promise<FtaSession> {
@@ -303,4 +377,12 @@ export async function loadLifeContext(supabase: SupabaseClient, userId: string) 
     })),
     vision: typeof vision?.vision_statement === 'string' ? vision.vision_statement : null,
   }
+}
+
+export async function loadExerciseBundle(supabase: SupabaseClient, userId: string) {
+  const [context, sessions] = await Promise.all([
+    loadLifeContext(supabase, userId),
+    loadSessionList(supabase, userId),
+  ])
+  return { ...context, sessions }
 }

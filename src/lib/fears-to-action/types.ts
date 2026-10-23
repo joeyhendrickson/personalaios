@@ -71,6 +71,18 @@ export type FtaSession = {
   updated_at: string
 }
 
+export type FtaSessionListItem = {
+  id: string
+  status: FtaStep
+  started_at: string
+  completed_at: string | null
+  updated_at: string
+  minutes_spent: number | null
+  fears_count: number
+  actions_count: number
+  preview: string
+}
+
 export type FtaLifeContextGoal = {
   id: string
   title: string

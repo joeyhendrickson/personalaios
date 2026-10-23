@@ -7,6 +7,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Flame,
+  History,
   Loader2,
   Plus,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
   type FtaActionKind,
   type FtaFear,
   type FtaSession,
+  type FtaSessionListItem,
   type FtaStep,
 } from '@/lib/fears-to-action/types'
 
@@ -121,6 +123,78 @@ function alignmentLabel(type: FtaAction['alignment_type']): string {
   return 'Not a goal item'
 }
 
+function formatSessionDate(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return 'Unknown date'
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function sessionStatusLabel(item: FtaSessionListItem): string {
+  if (item.status === 'complete') {
+    return item.minutes_spent ? `Completed · ${item.minutes_spent} min` : 'Completed'
+  }
+  return `In progress · ${STEP_META[item.status].label}`
+}
+
+function PastSessions({
+  items,
+  currentId,
+  opening,
+  onOpen,
+}: {
+  items: FtaSessionListItem[]
+  currentId: string | null
+  opening: boolean
+  onOpen: (id: string) => void
+}) {
+  return (
+    <section className="mb-8 rounded-xl border border-neutral-200 bg-white p-4">
+      <h2 className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-neutral-900">
+        <History className="h-4 w-4" />
+        Past inventories
+      </h2>
+      <p className="mb-3 text-xs text-neutral-500">
+        Earlier sessions stay saved. Open one to review it; starting a new inventory does not erase
+        it.
+      </p>
+      <ul className="space-y-2">
+        {items.map((item) => {
+          const current = item.id === currentId
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                disabled={current || opening}
+                onClick={() => onOpen(item.id)}
+                className={`flex w-full items-start justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm ${
+                  current
+                    ? 'border-amber-700 bg-amber-50 text-amber-950'
+                    : 'border-neutral-200 bg-white text-neutral-800 hover:border-amber-400'
+                }`}
+              >
+                <span>
+                  <span className="block font-medium">
+                    {formatSessionDate(item.completed_at || item.started_at)}
+                    {current ? ' · this inventory' : ''}
+                  </span>
+                  <span className="block text-xs text-neutral-500">
+                    {sessionStatusLabel(item)}
+                    {item.fears_count
+                      ? ` · ${item.fears_count} fear${item.fears_count === 1 ? '' : 's'}`
+                      : ''}
+                    {item.preview ? ` · ${item.preview}` : ''}
+                  </span>
+                </span>
+                {!current && <span className="shrink-0 text-xs text-amber-900">Open</span>}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 export default function FearsToActionPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -131,6 +205,7 @@ export default function FearsToActionPage() {
   const [actions, setActions] = useState<FtaAction[]>([])
   const [goals, setGoals] = useState<LifeGoal[]>([])
   const [projects, setProjects] = useState<LifeProject[]>([])
+  const [sessions, setSessions] = useState<FtaSessionListItem[]>([])
   const [step, setStep] = useState<FtaStep>('inventory')
   const [fearDraft, setFearDraft] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -153,6 +228,7 @@ export default function FearsToActionPage() {
       actions?: FtaAction[]
       goals?: LifeGoal[]
       projects?: LifeProject[]
+      sessions?: FtaSessionListItem[]
     }) => {
       if (data.session) {
         setSession(data.session)
@@ -162,6 +238,7 @@ export default function FearsToActionPage() {
       if (data.actions) setActions(data.actions)
       if (data.goals) setGoals(data.goals)
       if (data.projects) setProjects(data.projects)
+      if (data.sessions) setSessions(data.sessions)
     },
     []
   )
@@ -410,6 +487,30 @@ export default function FearsToActionPage() {
     }
   }
 
+  const openSession = async (sessionId: string) => {
+    if (session?.id === sessionId) return
+    setBusy('conclude')
+    setError(null)
+    try {
+      if (session && session.status !== 'complete') {
+        await persist()
+      }
+      const res = await fetch(
+        `/api/modules/fears-to-action?sessionId=${encodeURIComponent(sessionId)}`
+      )
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not open that inventory')
+      setSelectedIds(new Set())
+      applyPayload(data)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open that inventory')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const otherSessions = sessions.filter((item) => item.id !== session?.id)
+
   const stepIndex = FTA_STEPS.indexOf(step)
   const canAdvance =
     step === 'inventory'
@@ -452,6 +553,15 @@ export default function FearsToActionPage() {
           </h1>
           <p className="mt-2 max-w-2xl text-neutral-600">{STEP_META[step].hint}</p>
         </header>
+
+        {otherSessions.length > 0 && step !== 'complete' && (
+          <PastSessions
+            items={sessions}
+            currentId={session?.id ?? null}
+            opening={busy === 'conclude'}
+            onOpen={(id) => void openSession(id)}
+          />
+        )}
 
         <ol className="mb-8 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
           {FTA_STEPS.map((id, index) => (
@@ -883,6 +993,14 @@ export default function FearsToActionPage() {
             >
               Start a new inventory
             </button>
+            {sessions.length > 0 && (
+              <PastSessions
+                items={sessions}
+                currentId={session?.id ?? null}
+                opening={busy === 'conclude'}
+                onOpen={(id) => void openSession(id)}
+              />
+            )}
           </section>
         )}
 

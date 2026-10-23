@@ -5,13 +5,15 @@ import {
   FTA_MIGRATION_HINT,
   isMissingFtaTable,
   loadExercise,
+  loadExerciseBundle,
   loadLatestSession,
-  loadLifeContext,
   upsertExercise,
 } from '@/lib/fears-to-action/persist'
 import { saveExerciseSchema } from '@/lib/fears-to-action/validate'
 
-export async function GET() {
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export async function GET(request: Request) {
   const supabase = await createClient()
   const {
     data: { user },
@@ -22,18 +24,22 @@ export async function GET() {
   }
 
   try {
-    const [latest, context] = await Promise.all([
-      loadLatestSession(supabase, user.id),
-      loadLifeContext(supabase, user.id),
+    const requestedId = new URL(request.url).searchParams.get('sessionId')
+    const sessionId = requestedId && UUID_RE.test(requestedId) ? requestedId : null
+    const [requested, latest, bundle] = await Promise.all([
+      sessionId ? loadExercise(supabase, user.id, sessionId) : Promise.resolve(null),
+      sessionId ? Promise.resolve(null) : loadLatestSession(supabase, user.id),
+      loadExerciseBundle(supabase, user.id),
     ])
-    const exercise = latest ? await loadExercise(supabase, user.id, latest.id) : null
+    const exercise = requested ?? (latest ? await loadExercise(supabase, user.id, latest.id) : null)
+    if (sessionId && !requested) {
+      return NextResponse.json({ error: 'Exercise not found' }, { status: 404 })
+    }
     return NextResponse.json({
       session: exercise?.session ?? null,
       fears: exercise?.fears ?? [],
       actions: exercise?.actions ?? [],
-      goals: context.goals,
-      projects: context.projects,
-      vision: context.vision,
+      ...bundle,
     })
   } catch (error) {
     console.error('Fears to Action GET:', error)
@@ -63,14 +69,12 @@ export async function POST(request: Request) {
       const session = await createSession(supabase, user.id)
       sessionId = session.id
       if (!body.fears && !body.actions) {
-        const context = await loadLifeContext(supabase, user.id)
+        const bundle = await loadExerciseBundle(supabase, user.id)
         return NextResponse.json({
           session,
           fears: [],
           actions: [],
-          goals: context.goals,
-          projects: context.projects,
-          vision: context.vision,
+          ...bundle,
         })
       }
     }
@@ -83,12 +87,10 @@ export async function POST(request: Request) {
       body.fears,
       body.actions
     )
-    const context = await loadLifeContext(supabase, user.id)
+    const bundle = await loadExerciseBundle(supabase, user.id)
     return NextResponse.json({
       ...saved,
-      goals: context.goals,
-      projects: context.projects,
-      vision: context.vision,
+      ...bundle,
     })
   } catch (error) {
     console.error('Fears to Action POST:', error)
