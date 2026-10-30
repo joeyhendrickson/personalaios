@@ -20,6 +20,7 @@ import type {
   ResumeBuilderSource,
   ResumeDocument,
 } from '@/lib/resume-builder/types'
+import { readResumeBuilderApiError } from '@/lib/resume-builder/api-client'
 import { MAX_RESUME_SOURCES } from '@/lib/resume-builder/constants'
 
 function formatDate(iso: string): string {
@@ -122,8 +123,10 @@ export default function ResumeBuilderPage() {
     try {
       const query = generationId ? `?generationId=${generationId}` : ''
       const response = await fetch(`/api/modules/resume-builder${query}`)
+      if (!response.ok) {
+        throw new Error(await readResumeBuilderApiError(response, 'Failed to load Resume Builder'))
+      }
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Failed to load Resume Builder')
       setSources(data.sources ?? [])
       setGenerations(data.generations ?? [])
       if (data.generation) setActiveGeneration(data.generation)
@@ -175,8 +178,10 @@ export default function ResumeBuilderPage() {
         method: 'POST',
         body: formData,
       })
+      if (!response.ok) {
+        throw new Error(await readResumeBuilderApiError(response, 'Failed to upload resume'))
+      }
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Upload failed')
       setSources(data.sources ?? [])
       setPasteTitle('')
       setSelectedSourceIds((prev) => {
@@ -203,8 +208,10 @@ export default function ResumeBuilderPage() {
         method: 'POST',
         body: formData,
       })
+      if (!response.ok) {
+        throw new Error(await readResumeBuilderApiError(response, 'Failed to save resume'))
+      }
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Save failed')
       setSources(data.sources ?? [])
       setPasteContent('')
       setPasteTitle('')
@@ -226,8 +233,10 @@ export default function ResumeBuilderPage() {
       const response = await fetch(`/api/modules/resume-builder/sources?id=${id}`, {
         method: 'DELETE',
       })
+      if (!response.ok) {
+        throw new Error(await readResumeBuilderApiError(response, 'Failed to delete resume'))
+      }
       const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'Delete failed')
       setSources(data.sources ?? [])
       setSelectedSourceIds((prev) => {
         const next = new Set(prev)

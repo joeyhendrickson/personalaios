@@ -8,12 +8,9 @@ import type {
 } from './types'
 
 export const RB_MIGRATION_HINT =
-  'Resume Builder tables are not in the database yet. Run supabase/migrations/105_resume_builder.sql.'
+  'Resume Builder is not set up in the database yet. Apply supabase/migrations/105_resume_builder.sql in the Supabase SQL editor, then try again.'
 
-export function isMissingResumeBuilderTable(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return /resume_builder|does not exist|schema cache/i.test(message)
-}
+export { isMissingResumeBuilderTable } from './errors'
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : ''

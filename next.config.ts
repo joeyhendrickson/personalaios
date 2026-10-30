@@ -11,6 +11,7 @@ import type { NextConfig } from 'next'
  * the toolbar can load when enabled; otherwise parts of it may be blocked.
  */
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['unpdf'],
   async headers() {
     return [
       {

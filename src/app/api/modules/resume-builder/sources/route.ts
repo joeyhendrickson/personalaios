@@ -6,10 +6,14 @@ import {
   MIN_RESUME_SOURCE_WORDS,
 } from '@/lib/resume-builder/constants'
 import {
+  isMissingResumeBuilderTable,
+  isResumeParseUserError,
+  messageFromUnknown,
+} from '@/lib/resume-builder/errors'
+import {
   countSources,
   deleteSource,
   insertSource,
-  isMissingResumeBuilderTable,
   listSources,
   RB_MIGRATION_HINT,
 } from '@/lib/resume-builder/persist'
@@ -20,6 +24,9 @@ import {
   parseResumeUploadFromFile,
   parseResumeUploadPasted,
 } from '@/lib/resume-builder/parse-upload'
+
+export const runtime = 'nodejs'
+export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient()
@@ -103,12 +110,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ source, sources })
   } catch (error) {
     console.error('[resume-builder/sources POST]', error)
-    const message = error instanceof Error ? error.message : 'Failed to upload resume'
     const missing = isMissingResumeBuilderTable(error)
-    return NextResponse.json(
-      { error: missing ? RB_MIGRATION_HINT : message },
-      { status: missing ? 409 : 500 }
-    )
+    const message = missing
+      ? RB_MIGRATION_HINT
+      : messageFromUnknown(error, 'Failed to upload resume')
+    const status = missing ? 409 : isResumeParseUserError(message) ? 400 : 500
+    return NextResponse.json({ error: message }, { status })
   }
 }
 
