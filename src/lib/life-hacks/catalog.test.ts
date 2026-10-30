@@ -11,6 +11,15 @@ describe('LIFE_HACK_CATALOG', () => {
     })
   })
 
+  it('lists Resume Builder so it appears in Available Stacks', () => {
+    const resume = LIFE_HACK_CATALOG.find((module) => module.id === 'resume-builder')
+    expect(resume).toMatchObject({
+      id: 'resume-builder',
+      title: 'Resume Builder',
+      category: 'Productivity',
+    })
+  })
+
   it('lists Fears to Action Method so it appears in Available Stacks', () => {
     const fears = LIFE_HACK_CATALOG.find((module) => module.id === 'fears-to-action')
     expect(fears).toMatchObject({

@@ -335,6 +335,24 @@ const modules: Module[] = [
     need: 'write-reflect',
   },
   {
+    id: 'resume-builder',
+    title: 'Resume Builder',
+    description:
+      'Upload up to ten resume versions, paste a job description, and generate an ATS-aware resume tuned for interviews — then download a PDF.',
+    category: 'Productivity',
+    icon: <Briefcase className="h-8 w-8" />,
+    status: 'available',
+    features: [
+      'Up to 10 resume copies',
+      'Job description targeting',
+      'ATS keyword alignment',
+      'Recruiter strategy notes',
+      'Interview hooks',
+      'PDF download',
+    ],
+    need: 'write-reflect',
+  },
+  {
     id: 'write-in-my-voice',
     title: 'Write In My Voice',
     description:
@@ -648,6 +666,23 @@ const MODULE_KEYWORDS: Record<string, string[]> = {
     'addiction',
     'quit drinking',
     'money saved',
+  ],
+  'resume-builder': [
+    'resume',
+    'cv',
+    'curriculum vitae',
+    'job',
+    'jobs',
+    'career',
+    'interview',
+    'interviews',
+    'hiring',
+    'recruiter',
+    'application',
+    'apply',
+    'cover letter',
+    'ats',
+    'job description',
   ],
   'fears-to-action': [
     'fear',

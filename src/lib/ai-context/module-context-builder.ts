@@ -661,6 +661,37 @@ function extractHabitMaster(
   return summary
 }
 
+function extractResumeBuilder(
+  moduleId: string,
+  data: Record<string, unknown[]>
+): ModuleContextSummary {
+  const summary = emptySummary(moduleId)
+  const sources = pickRows(data, 'resume_builder_sources')
+  const generations = [...pickRows(data, 'resume_builder_generations')].sort((a, b) =>
+    String(b.created_at || '').localeCompare(String(a.created_at || ''))
+  )
+
+  summary.recordCount = sources.length + generations.length
+  if (summary.recordCount === 0) return summary
+  summary.hasData = true
+
+  summary.objectiveFacts.push(
+    `Resume library: ${sources.length} saved resume${sources.length === 1 ? '' : 's'}`
+  )
+
+  const latest = generations[0]
+  if (latest) {
+    const strategy = latest.strategy as { match_score?: number } | undefined
+    summary.objectiveFacts.push(
+      `Latest tailored resume: ${str(latest.target_role, 80)}${latest.company_name ? ` @ ${str(latest.company_name, 40)}` : ''}${strategy?.match_score != null ? ` (${strategy.match_score}% fit)` : ''}`
+    )
+    const doc = latest.resume_document as { headline?: string } | undefined
+    if (doc?.headline) summary.recentHighlights.push(str(doc.headline, 120))
+  }
+
+  return summary
+}
+
 function extractFearsToAction(
   moduleId: string,
   data: Record<string, unknown[]>
@@ -741,6 +772,7 @@ const EXTRACTORS: Record<
   'about-me': (id, d) => extractAboutMe(id, d),
   'sobriety-tracker': (id, d) => extractSobriety(id, d),
   'fears-to-action': (id, d) => extractFearsToAction(id, d),
+  'resume-builder': (id, d) => extractResumeBuilder(id, d),
   'grocery-optimizer': (id, d) => extractGrocery(id, d),
   'calendar-ai': (id, d) => extractCalendar(id, d),
   'habit-master': (id, d) => extractHabitMaster(id, d),

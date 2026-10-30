@@ -114,6 +114,14 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
       'For personal history that helps the Advisor move their goals and wellness — not to collect labels',
   },
   {
+    id: 'resume-builder',
+    title: 'Resume Builder',
+    category: 'Productivity',
+    description:
+      'Upload resume versions, paste a job description, and generate a tailored interview-ready resume with PDF export.',
+    coachHint: 'For job applications, resume tailoring, ATS keywords, and interview prep',
+  },
+  {
     id: 'write-in-my-voice',
     title: 'Write In My Voice',
     category: 'Productivity',

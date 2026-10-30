@@ -139,6 +139,21 @@ const TOPIC_KEYWORDS: Record<string, string[]> = {
     'book chapter',
     'social media post',
   ],
+  career: [
+    'resume',
+    'cv',
+    'curriculum vitae',
+    'job application',
+    'job description',
+    'apply for',
+    'interview',
+    'recruiter',
+    'hiring manager',
+    'ats',
+    'cover letter',
+    'career change',
+    'job search',
+  ],
   personality: [
     'about me',
     'who am i',
@@ -197,7 +212,8 @@ const TOPIC_TO_MODULES: Record<string, string[]> = {
   vision: ['dream-catcher', 'narrative-integration', 'about-me', 'fears-to-action'],
   productivity: ['calendar-ai', 'habit-master'],
   grocery: ['grocery-optimizer', 'budget-optimizer'],
-  writing: ['write-in-my-voice'],
+  writing: ['write-in-my-voice', 'resume-builder'],
+  career: ['resume-builder', 'write-in-my-voice', 'about-me'],
   personality: ['about-me', 'dream-catcher', 'narrative-integration'],
 }
 

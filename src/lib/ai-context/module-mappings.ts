@@ -82,6 +82,7 @@ export const MODULE_TABLE_MAPPINGS: Record<string, string[]> = {
     'fears_to_action_fears',
     'fears_to_action_actions',
   ],
+  'resume-builder': ['resume_builder_sources', 'resume_builder_generations'],
   'time-blocker': ['time_blocks', 'discussion_sessions'],
   'post-creator': ['post_creator_jobs', 'post_creator_posts', 'post_creator_voice_profiles'],
   'project-plan-builder': ['project_plan_builder_jobs', 'project_plan_builder_projects'],
@@ -174,6 +175,13 @@ export const MODULE_ADVISORY_CATEGORIES: Record<string, string[]> = {
     'vision casting',
     'goal planning',
     'trauma management',
+    'life management',
+  ],
+  'resume-builder': [
+    'writing',
+    'content creation',
+    'personal branding',
+    'communication',
     'life management',
   ],
 }

@@ -355,6 +355,34 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
       ],
     },
   },
+  'resume-builder': {
+    en: {
+      title: 'Resume Builder',
+      description:
+        'Upload up to ten resume versions, paste a job description, and generate an ATS-aware resume tuned for interviews — then download a PDF.',
+      features: [
+        'Up to 10 resume copies',
+        'Job description targeting',
+        'ATS keyword alignment',
+        'Recruiter strategy notes',
+        'Interview hooks',
+        'PDF download',
+      ],
+    },
+    es: {
+      title: 'Constructor de Currículum',
+      description:
+        'Sube hasta diez versiones de tu currículum, pega la descripción del puesto y genera un CV optimizado para entrevistas — luego descarga un PDF.',
+      features: [
+        'Hasta 10 copias de currículum',
+        'Enfoque por descripción del puesto',
+        'Palabras clave ATS',
+        'Notas de estrategia para reclutadores',
+        'Ganchos para entrevistas',
+        'Descarga en PDF',
+      ],
+    },
+  },
   'write-in-my-voice': {
     en: {
       title: 'Write In My Voice',

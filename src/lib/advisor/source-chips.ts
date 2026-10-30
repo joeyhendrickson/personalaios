@@ -21,6 +21,7 @@ const MODULE_LABELS: Record<string, string> = {
   'email-alerts': 'Email Alerts',
   'dream-catcher': 'Dreams',
   'fears-to-action': 'Fears to Action',
+  'resume-builder': 'Resume Builder',
 }
 
 export function moduleLabel(moduleId: string): string {
