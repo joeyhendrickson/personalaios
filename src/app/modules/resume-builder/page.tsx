@@ -285,9 +285,10 @@ export default function ResumeBuilderPage() {
     }
   }
 
-  const downloadPdf = () => {
+  const downloadResume = (format: 'pdf' | 'docx') => {
     if (!activeGeneration) return
-    window.location.href = `/api/modules/resume-builder/generations/${activeGeneration.id}/download`
+    const query = format === 'docx' ? '?format=docx' : ''
+    window.location.href = `/api/modules/resume-builder/generations/${activeGeneration.id}/download${query}`
   }
 
   const strategySections = useMemo(() => {
@@ -322,20 +323,30 @@ export default function ResumeBuilderPage() {
                 <h1 className="text-xl font-bold text-slate-900">Resume Builder</h1>
                 <p className="text-sm text-slate-600">
                   Upload your resume versions, paste a job description, and generate an
-                  interview-ready PDF tailored to the role.
+                  interview-ready resume tailored to the role — download PDF or Word.
                 </p>
               </div>
             </div>
           </div>
           {activeGeneration && (
-            <button
-              type="button"
-              onClick={downloadPdf}
-              className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-800"
-            >
-              <Download className="h-4 w-4" />
-              Download PDF
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => downloadResume('pdf')}
+                className="inline-flex items-center gap-2 rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-800"
+              >
+                <Download className="h-4 w-4" />
+                Download PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadResume('docx')}
+                className="inline-flex items-center gap-2 rounded-lg border border-sky-300 bg-white px-4 py-2.5 text-sm font-semibold text-sky-900 shadow-sm hover:bg-sky-50"
+              >
+                <Download className="h-4 w-4" />
+                Download Word
+              </button>
+            </div>
           )}
         </div>
       </div>

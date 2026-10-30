@@ -198,12 +198,3 @@ export async function buildResumePdf(
 
   return pdf.save()
 }
-
-export function resumeDownloadFileName(document: ResumeDocument, targetRole?: string): string {
-  const base = (document.contact.name || targetRole || 'resume')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-  return `${base || 'resume'}.pdf`
-}

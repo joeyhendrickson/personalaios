@@ -349,6 +349,7 @@ const modules: Module[] = [
       'Recruiter strategy notes',
       'Interview hooks',
       'PDF download',
+      'Word download',
     ],
     need: 'write-reflect',
   },

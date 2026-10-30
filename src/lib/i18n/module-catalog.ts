@@ -367,6 +367,7 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
         'Recruiter strategy notes',
         'Interview hooks',
         'PDF download',
+        'Word download',
       ],
     },
     es: {
@@ -380,6 +381,7 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
         'Notas de estrategia para reclutadores',
         'Ganchos para entrevistas',
         'Descarga en PDF',
+        'Descarga en Word',
       ],
     },
   },
