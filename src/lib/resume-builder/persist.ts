@@ -6,6 +6,7 @@ import type {
   ResumeDocument,
   ResumeStrategy,
 } from './types'
+import { sanitizeJsonForStorage, sanitizeResumeStorageText } from './sanitize-text'
 
 export const RB_MIGRATION_HINT =
   'Resume Builder is not set up in the database yet. Apply supabase/migrations/105_resume_builder.sql in the Supabase SQL editor, then try again.'
@@ -124,9 +125,9 @@ export async function insertSource(
     .from('resume_builder_sources')
     .insert({
       user_id: userId,
-      title: input.title,
-      file_name: input.file_name,
-      content_text: input.content_text,
+      title: sanitizeResumeStorageText(input.title),
+      file_name: sanitizeResumeStorageText(input.file_name),
+      content_text: sanitizeResumeStorageText(input.content_text),
       word_count: input.word_count,
       sort_order: input.sort_order,
     })
@@ -197,11 +198,11 @@ export async function insertGeneration(
     .from('resume_builder_generations')
     .insert({
       user_id: userId,
-      target_role: input.target_role,
-      company_name: input.company_name,
-      job_description: input.job_description,
-      resume_document: input.resume_document,
-      strategy: input.strategy,
+      target_role: sanitizeResumeStorageText(input.target_role),
+      company_name: sanitizeResumeStorageText(input.company_name),
+      job_description: sanitizeResumeStorageText(input.job_description),
+      resume_document: sanitizeJsonForStorage(input.resume_document),
+      strategy: sanitizeJsonForStorage(input.strategy),
       source_ids: input.source_ids,
     })
     .select('*')
@@ -218,7 +219,7 @@ export async function updateGenerationDocument(
 ): Promise<ResumeBuilderGeneration> {
   const { data, error } = await supabase
     .from('resume_builder_generations')
-    .update({ resume_document })
+    .update({ resume_document: sanitizeJsonForStorage(resume_document) })
     .eq('user_id', userId)
     .eq('id', generationId)
     .select('*')

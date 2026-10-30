@@ -35,3 +35,7 @@ export function isMissingResumeBuilderTable(error: unknown): boolean {
   const message = messageFromUnknown(error, '')
   return /resume_builder|does not exist|schema cache|could not find the table/i.test(message)
 }
+
+export function isUnsupportedUnicodeEscapeError(error: unknown): boolean {
+  return /unsupported Unicode escape sequence/i.test(messageFromUnknown(error, ''))
+}

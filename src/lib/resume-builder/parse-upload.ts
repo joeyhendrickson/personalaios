@@ -4,6 +4,7 @@ import {
   parseUploadedSampleContent,
 } from '@/lib/write-in-my-voice/parse-sample'
 import { extractDocxText } from './extract-docx'
+import { sanitizeResumeStorageText } from './sanitize-text'
 
 const RESUME_EXTRA_EXTENSIONS = new Set(['.pdf', '.doc', '.docx', '.rtf'])
 
@@ -73,7 +74,7 @@ export async function parseResumeUploadFromFile(
     if (countWords(text) < 20) {
       text = extractLegacyBinaryText(fileName, bytes)
     }
-    if (countWords(text) >= 20) return text
+    if (countWords(text) >= 20) return sanitizeResumeStorageText(text)
     throw new Error(
       'Could not read enough text from this PDF. If it is a scan or image-only file, paste the resume text instead. Text-based PDFs work best.'
     )
@@ -81,7 +82,7 @@ export async function parseResumeUploadFromFile(
 
   if (lower.endsWith('.docx')) {
     const text = extractDocxText(bytes)
-    if (countWords(text) >= 20) return text
+    if (countWords(text) >= 20) return sanitizeResumeStorageText(text)
     throw new Error(
       'Could not read enough text from this Word file. Try saving as .txt or paste your resume text.'
     )
@@ -89,7 +90,7 @@ export async function parseResumeUploadFromFile(
 
   if (lower.endsWith('.doc') || lower.endsWith('.rtf')) {
     const text = extractLegacyBinaryText(fileName, bytes)
-    if (countWords(text) >= 20) return text
+    if (countWords(text) >= 20) return sanitizeResumeStorageText(text)
     throw new Error(
       'Could not read enough text from this document. Save as .docx or .txt, or paste your resume text.'
     )
@@ -99,11 +100,11 @@ export async function parseResumeUploadFromFile(
   if (!raw) {
     throw new Error('Uploaded file appears empty.')
   }
-  return parseUploadedSampleContent(fileName, raw)
+  return sanitizeResumeStorageText(parseUploadedSampleContent(fileName, raw))
 }
 
 export function parseResumeUploadPasted(content: string): string {
-  return content.trim()
+  return sanitizeResumeStorageText(content)
 }
 
 export { countWords }
