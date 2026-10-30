@@ -13,10 +13,12 @@ import {
   listSources,
   RB_MIGRATION_HINT,
 } from '@/lib/resume-builder/persist'
+import { extractPdfText } from '@/lib/resume-builder/extract-pdf'
 import {
   countWords,
   isResumeUploadFileName,
-  parseResumeUpload,
+  parseResumeUploadFromFile,
+  parseResumeUploadPasted,
 } from '@/lib/resume-builder/parse-upload'
 
 export async function POST(request: NextRequest) {
@@ -47,10 +49,9 @@ export async function POST(request: NextRequest) {
 
     let fileName = 'pasted-resume.txt'
     let contentText = ''
-    let bytes: Uint8Array | undefined
 
     if (typeof pasted === 'string' && pasted.trim()) {
-      contentText = pasted.trim()
+      contentText = parseResumeUploadPasted(pasted)
       fileName = titleOverride ? `${titleOverride}.txt` : fileName
     } else if (file instanceof File) {
       if (file.size > MAX_RESUME_UPLOAD_BYTES) {
@@ -67,9 +68,7 @@ export async function POST(request: NextRequest) {
       }
       fileName = file.name
       const buffer = Buffer.from(await file.arrayBuffer())
-      bytes = buffer
-      const raw = buffer.toString('utf8')
-      contentText = parseResumeUpload(file.name, raw, bytes)
+      contentText = await parseResumeUploadFromFile(file.name, buffer, extractPdfText)
     } else {
       return NextResponse.json({ error: 'Upload a file or paste resume text.' }, { status: 400 })
     }

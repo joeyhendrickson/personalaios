@@ -3,6 +3,7 @@ import {
   isAcceptedFileName,
   parseUploadedSampleContent,
 } from '@/lib/write-in-my-voice/parse-sample'
+import { extractDocxText } from './extract-docx'
 
 const RESUME_EXTRA_EXTENSIONS = new Set(['.pdf', '.doc', '.docx', '.rtf'])
 
@@ -30,50 +31,79 @@ function decodePdfTextRuns(raw: string): string {
   return parts.join(' ')
 }
 
-function extractBinaryResumeText(fileName: string, bytes: Uint8Array): string {
+function extractLegacyBinaryText(fileName: string, bytes: Uint8Array): string {
   const lower = fileName.toLowerCase()
   const latin = Buffer.from(bytes).toString('latin1')
 
   if (lower.endsWith('.pdf')) {
-    const fromPdf = decodePdfTextRuns(latin).replace(/\s+/g, ' ').trim()
-    if (fromPdf.length >= 80) return fromPdf
-  }
-
-  if (lower.endsWith('.docx')) {
-    const xmlish = latin
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (xmlish.length >= 80) return xmlish
+    return decodePdfTextRuns(latin).replace(/\s+/g, ' ').trim()
   }
 
   if (lower.endsWith('.doc') || lower.endsWith('.rtf')) {
-    const ascii = latin
+    return latin
       .replace(/[^\x20-\x7E\n\r\t]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-    if (ascii.length >= 80) return ascii
   }
 
   return ''
 }
 
-export function parseResumeUpload(fileName: string, rawText: string, bytes?: Uint8Array): string {
-  const trimmed = rawText.trim()
-  if (trimmed.length >= 80) {
-    return parseUploadedSampleContent(trimmed, fileName)
+function decodeUploadBytes(bytes: Uint8Array): string {
+  return new TextDecoder('utf-8', { fatal: false })
+    .decode(bytes)
+    .replace(/^\uFEFF/, '')
+    .trim()
+}
+
+export async function parseResumeUploadFromFile(
+  fileName: string,
+  bytes: Uint8Array,
+  extractPdf: (data: Uint8Array) => Promise<string>
+): Promise<string> {
+  const lower = fileName.toLowerCase()
+
+  if (lower.endsWith('.pdf')) {
+    let text = ''
+    try {
+      text = await extractPdf(bytes)
+    } catch (error) {
+      console.warn('[resume-builder] PDF extract failed, trying legacy fallback', error)
+    }
+    if (countWords(text) < 20) {
+      text = extractLegacyBinaryText(fileName, bytes)
+    }
+    if (countWords(text) >= 20) return text
+    throw new Error(
+      'Could not read enough text from this PDF. If it is a scan or image-only file, paste the resume text instead. Text-based PDFs work best.'
+    )
   }
 
-  if (bytes && bytes.length > 0) {
-    const extracted = extractBinaryResumeText(fileName, bytes)
-    if (extracted.length >= 80) return extracted
+  if (lower.endsWith('.docx')) {
+    const text = extractDocxText(bytes)
+    if (countWords(text) >= 20) return text
+    throw new Error(
+      'Could not read enough text from this Word file. Try saving as .txt or paste your resume text.'
+    )
   }
 
-  if (trimmed.length > 0) return trimmed
-  throw new Error(
-    'Could not read enough text from this file. Save as .txt or .md, or paste your resume text instead.'
-  )
+  if (lower.endsWith('.doc') || lower.endsWith('.rtf')) {
+    const text = extractLegacyBinaryText(fileName, bytes)
+    if (countWords(text) >= 20) return text
+    throw new Error(
+      'Could not read enough text from this document. Save as .docx or .txt, or paste your resume text.'
+    )
+  }
+
+  const raw = decodeUploadBytes(bytes)
+  if (!raw) {
+    throw new Error('Uploaded file appears empty.')
+  }
+  return parseUploadedSampleContent(fileName, raw)
+}
+
+export function parseResumeUploadPasted(content: string): string {
+  return content.trim()
 }
 
 export { countWords }
