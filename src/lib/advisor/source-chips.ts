@@ -21,6 +21,7 @@ const MODULE_LABELS: Record<string, string> = {
   'email-alerts': 'Email Alerts',
   'dream-catcher': 'Dreams',
   'fears-to-action': 'Fears to Action',
+  'demon-slayer': 'Demon Slayer',
   'resume-builder': 'Resume Builder',
 }
 

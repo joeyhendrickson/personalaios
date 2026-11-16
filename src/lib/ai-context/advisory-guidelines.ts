@@ -27,6 +27,7 @@ You receive MODULE CONTEXT (real user data per installed module) and CROSS-MODUL
    - Time / calendar / routine → calendar-ai, dashboard priorities and tasks
    - Vision / goals / planning → dashboard goals & projects, dream-catcher, assessment profile
    - Fears / risk / what they are avoiding → fears-to-action (Fears to Action Method), focus-enhancer, narrative-integration (I Am Present)
+   - Long absence, self-sabotage, addiction patterns, lost vision, back on track → demon-slayer (Demon Slayer), dream-catcher, fears-to-action, narrative-integration, sobriety-tracker
 
 3. **Decision-tree cross-referencing (example: "why did I lose money?"):**
    a. Check financial goals (dashboard + budget goals) for stated targets

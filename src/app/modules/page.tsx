@@ -37,6 +37,7 @@ import {
   User,
   Mail,
   Flame,
+  Sword,
 } from 'lucide-react'
 import RatingStars from '@/components/rating-stars'
 import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
@@ -261,6 +262,25 @@ const modules: Module[] = [
       'Saved context for the Advisor',
     ],
     need: 'find-direction',
+  },
+  {
+    id: 'demon-slayer',
+    title: 'Demon Slayer',
+    description:
+      'When you have been quiet or off track: validate past wins, name triggers and self-sabotage, recall your vision, route to rumination stacks, and re-commit habits through fears to actions.',
+    category: 'Wellness',
+    icon: <Sword className="h-8 w-8" />,
+    status: 'available',
+    features: [
+      'Inactivity-aware welcome',
+      'Historic LifeStacks validation',
+      'Gap & trigger mapping',
+      'Self-sabotage decode',
+      'Dream Catcher vision recall',
+      'Rumination stack routing',
+      'Fears to Action re-commit',
+    ],
+    need: 'stay-on-track',
   },
   {
     id: 'narrative-integration',
@@ -699,6 +719,26 @@ const MODULE_KEYWORDS: Record<string, string[]> = {
     'mitigate',
     'inventory',
     'prioritize',
+  ],
+  'demon-slayer': [
+    'demon slayer',
+    'demonslayer',
+    'self-sabotage',
+    'sabotage',
+    'relapse',
+    'addiction',
+    'addictive',
+    'off track',
+    'comeback',
+    'inactive',
+    'absent',
+    'downfall',
+    'trigger',
+    'triggers',
+    'thought loop',
+    'rumination',
+    're-anchor',
+    'back on track',
   ],
   'email-alerts': [
     'email',

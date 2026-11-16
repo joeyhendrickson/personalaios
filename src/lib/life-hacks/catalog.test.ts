@@ -29,6 +29,15 @@ describe('LIFE_HACK_CATALOG', () => {
     })
   })
 
+  it('lists Demon Slayer so it appears in Available Stacks', () => {
+    const ds = LIFE_HACK_CATALOG.find((module) => module.id === 'demon-slayer')
+    expect(ds).toMatchObject({
+      id: 'demon-slayer',
+      title: 'Demon Slayer',
+      category: 'Wellness',
+    })
+  })
+
   it('lists About Me so it appears in Available Stacks', () => {
     const aboutMe = LIFE_HACK_CATALOG.find((module) => module.id === 'about-me')
     expect(aboutMe).toMatchObject({

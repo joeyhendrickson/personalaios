@@ -692,6 +692,31 @@ function extractResumeBuilder(
   return summary
 }
 
+function extractDemonSlayer(
+  moduleId: string,
+  data: Record<string, unknown[]>
+): ModuleContextSummary {
+  const summary = emptySummary(moduleId)
+  const sessions = [...pickRows(data, 'demon_slayer_sessions')].sort((a, b) =>
+    String(b.updated_at || b.completed_at || b.created_at || '').localeCompare(
+      String(a.updated_at || a.completed_at || a.created_at || '')
+    )
+  )
+  summary.recordCount = sessions.length
+  if (sessions.length === 0) return summary
+  summary.hasData = true
+  const latest = sessions[0] as Record<string, unknown>
+  const phase = (latest.phase_data as Record<string, unknown> | undefined) ?? {}
+  summary.objectiveFacts.push(
+    `Demon Slayer: ${sessions.length} session(s)${latest.days_inactive_at_start ? `, last run after ${str(latest.days_inactive_at_start)} days quiet` : ''}`
+  )
+  if (phase.protected_fear) {
+    summary.subjectiveNotes.push(`Protected fear: ${str(phase.protected_fear, 140)}`)
+  }
+  if (latest.conclusion) summary.recentHighlights.push(str(latest.conclusion, 180))
+  return summary
+}
+
 function extractFearsToAction(
   moduleId: string,
   data: Record<string, unknown[]>
@@ -772,6 +797,7 @@ const EXTRACTORS: Record<
   'about-me': (id, d) => extractAboutMe(id, d),
   'sobriety-tracker': (id, d) => extractSobriety(id, d),
   'fears-to-action': (id, d) => extractFearsToAction(id, d),
+  'demon-slayer': (id, d) => extractDemonSlayer(id, d),
   'resume-builder': (id, d) => extractResumeBuilder(id, d),
   'grocery-optimizer': (id, d) => extractGrocery(id, d),
   'calendar-ai': (id, d) => extractCalendar(id, d),

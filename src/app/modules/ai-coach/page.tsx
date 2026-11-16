@@ -98,6 +98,7 @@ const moduleIconsById: Record<string, React.ReactNode> = {
   'sobriety-tracker': <Shield className="h-5 w-5" />,
   'email-alerts': <Mail className="h-5 w-5" />,
   'fears-to-action': <Flame className="h-5 w-5" />,
+  'demon-slayer': <Shield className="h-5 w-5" />,
 }
 
 const moduleCategoriesById: Record<string, string> = {
@@ -118,6 +119,7 @@ const moduleCategoriesById: Record<string, string> = {
   'sobriety-tracker': 'Wellness',
   'email-alerts': 'Productivity',
   'fears-to-action': 'Wellness',
+  'demon-slayer': 'Wellness',
 }
 
 function normalizeModuleRecommendation(rec: {

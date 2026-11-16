@@ -154,6 +154,15 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
     coachHint:
       'For converting named fears into next actions, risk mitigation, and emergency items (fires)',
   },
+  {
+    id: 'demon-slayer',
+    title: 'Demon Slayer',
+    category: 'Wellness',
+    description:
+      'Re-anchor after absence or self-sabotage: validate past wins, map triggers and fears, restore vision, route rumination, and re-commit one habit and action.',
+    coachHint:
+      'For users quiet many days, thought loops, addictive patterns, lost vision, and getting back on track',
+  },
 ]
 
 const byId = new Map(LIFE_HACK_CATALOG.map((m) => [m.id, m]))

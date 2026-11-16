@@ -445,6 +445,36 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
       ],
     },
   },
+  'demon-slayer': {
+    en: {
+      title: 'Demon Slayer',
+      description:
+        'When you have been quiet or off track: validate past wins, name triggers and self-sabotage, recall your vision, route to rumination stacks, and re-commit habits through fears to actions.',
+      features: [
+        'Inactivity-aware welcome',
+        'Historic LifeStacks validation',
+        'Gap & trigger mapping',
+        'Self-sabotage decode',
+        'Dream Catcher vision recall',
+        'Rumination stack routing',
+        'Fears to Action re-commit',
+      ],
+    },
+    es: {
+      title: 'Cazador de Demonios',
+      description:
+        'Cuando llevas tiempo ausente o fuera de rumbo: valida victorias pasadas, nombra detonantes y auto-sabotaje, recupera tu visión, deriva a pilas de rumiación y recompromete hábitos con miedos a acciones.',
+      features: [
+        'Bienvenida según inactividad',
+        'Validación con datos de LifeStacks',
+        'Mapa de brecha y detonantes',
+        'Decodificar auto-sabotaje',
+        'Recuperar visión (Dream Catcher)',
+        'Ruta a rumiación',
+        'Recompromiso miedos a acciones',
+      ],
+    },
+  },
   'fears-to-action': {
     en: {
       title: 'Fears to Action Method',
