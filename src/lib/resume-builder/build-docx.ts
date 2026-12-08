@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { Document, HeadingLevel, Packer, Paragraph, TextRun, type FileChild } from 'docx'
+import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
 import type { ResumeDocument } from './types'
 
 function contactLine(doc: ResumeDocument): string {
@@ -64,7 +64,7 @@ export async function buildResumeDocx(
   document: ResumeDocument,
   targetRole?: string
 ): Promise<Buffer> {
-  const children: FileChild[] = []
+  const children: Paragraph[] = []
 
   const name = document.contact.name.trim() || 'Resume'
   children.push(
