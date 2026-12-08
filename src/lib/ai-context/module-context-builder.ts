@@ -761,6 +761,40 @@ function extractFearsToAction(
   return summary
 }
 
+function extractRevenueStreamer(
+  moduleId: string,
+  data: Record<string, unknown[]>
+): ModuleContextSummary {
+  const summary = emptySummary(moduleId)
+  const sessions = [...pickRows(data, 'revenue_streamer_sessions')].sort((a, b) =>
+    String(b.updated_at || b.completed_at || b.created_at || '').localeCompare(
+      String(a.updated_at || a.completed_at || a.created_at || '')
+    )
+  )
+  const streams = pickRows(data, 'revenue_streamer_streams')
+  summary.recordCount = sessions.length + streams.length
+  if (summary.recordCount === 0) return summary
+  summary.hasData = true
+
+  const latest = sessions[0]
+  if (latest) {
+    summary.objectiveFacts.push(
+      `Revenue Streamer: ${streams.length} streams mapped${latest.goal_revenue_usd ? `, goal $${str(latest.goal_revenue_usd)}` : ''}`
+    )
+    if (latest.conclusion) summary.recentHighlights.push(str(latest.conclusion, 180))
+  }
+
+  const ranked = [...streams].sort(
+    (a, b) => Number(b.value_score ?? 0) - Number(a.value_score ?? 0)
+  )
+  for (const s of ranked.slice(0, 4)) {
+    summary.objectiveFacts.push(
+      `Stream: ${str(s.title, 80)} (value ${str(s.value_score)}/10, prob ${str(s.probability)}/10)`
+    )
+  }
+  return summary
+}
+
 function extractGeneric(moduleId: string, data: Record<string, unknown[]>): ModuleContextSummary {
   const summary = emptySummary(moduleId)
   let count = 0
@@ -798,6 +832,7 @@ const EXTRACTORS: Record<
   'sobriety-tracker': (id, d) => extractSobriety(id, d),
   'fears-to-action': (id, d) => extractFearsToAction(id, d),
   'demon-slayer': (id, d) => extractDemonSlayer(id, d),
+  'revenue-streamer': (id, d) => extractRevenueStreamer(id, d),
   'resume-builder': (id, d) => extractResumeBuilder(id, d),
   'grocery-optimizer': (id, d) => extractGrocery(id, d),
   'calendar-ai': (id, d) => extractCalendar(id, d),

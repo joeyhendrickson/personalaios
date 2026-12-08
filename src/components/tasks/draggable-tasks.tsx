@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { ArrowUpToLine, CheckCircle, Star, Settings, Target, Trash2 } from 'lucide-react'
 import { Task } from '@/types'
+import { formatCompactDate } from '@/lib/dashboard/glance'
+import { toDateInputValue } from '@/lib/dashboard/optional-iso-date'
 
 export type TaskReorderItem = { id: string; sort_order: number; priority?: string }
 
@@ -144,6 +146,11 @@ function TaskItem({
                 📋 {task.weekly_goal.title}
               </p>
             )}
+            {toDateInputValue(task.due_date) ? (
+              <p className="task-due-date mt-1 w-full break-words text-left text-xs font-medium text-violet-700">
+                Due {formatCompactDate(task.due_date!)}
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

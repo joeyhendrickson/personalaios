@@ -1,0 +1,802 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Coins,
+  Download,
+  History,
+  Loader2,
+  Plus,
+  Sparkles,
+  Target,
+  TrendingUp,
+} from 'lucide-react'
+import {
+  RS_STEPS,
+  type RsDetailedPlan,
+  type RsRoadmap,
+  type RsSession,
+  type RsSessionListItem,
+  type RsStep,
+  type RsStream,
+  type RsStreamActionPlan,
+} from '@/lib/revenue-streamer/types'
+
+const MODULE_ID = 'revenue-streamer'
+
+const STEP_META: Record<RsStep, { label: string; title: string; hint: string }> = {
+  write: {
+    label: 'Write',
+    title: 'Stream every way you could make money',
+    hint: 'Do not edit. Dump skills, side ideas, clients, products, gig work, assets, and half-formed thoughts.',
+  },
+  streams: {
+    label: 'Streams',
+    title: 'Revenue streams & branches',
+    hint: 'Review what you named plus AI-suggested branches. Open a stream for a tailored action plan.',
+  },
+  goals: {
+    label: 'Goals',
+    title: 'Revenue goal & roadmap',
+    hint: 'Set a dollar target and timeframe. The AI schedules streams on a Gantt-style timeline.',
+  },
+  plan: {
+    label: 'Plan',
+    title: 'Detailed plan & dashboard',
+    hint: 'Choose streams to include, generate actions, export PDF, and add to your dashboard.',
+  },
+  complete: {
+    label: 'Done',
+    title: 'Your revenue plan is on the board',
+    hint: 'Projects, tasks, and optional goals were added without overwriting existing dashboard data.',
+  },
+}
+
+function formatMoney(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return '—'
+  return `$${Math.round(n).toLocaleString()}`
+}
+
+function RadialMetric({
+  label,
+  value,
+  max = 10,
+  tone = 'sky',
+}: {
+  label: string
+  value: number
+  max?: number
+  tone?: 'sky' | 'emerald' | 'amber' | 'rose'
+}) {
+  const pct = Math.min(100, Math.max(0, (value / max) * 100))
+  const colors = {
+    sky: { stroke: '#0ea5e9', bg: '#e0f2fe' },
+    emerald: { stroke: '#10b981', bg: '#d1fae5' },
+    amber: { stroke: '#f59e0b', bg: '#fef3c7' },
+    rose: { stroke: '#f43f5e', bg: '#ffe4e6' },
+  }[tone]
+  const r = 28
+  const c = 2 * Math.PI * r
+  const offset = c - (pct / 100) * c
+
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <svg width="72" height="72" viewBox="0 0 72 72" className="-rotate-90">
+        <circle cx="36" cy="36" r={r} fill="none" stroke={colors.bg} strokeWidth="8" />
+        <circle
+          cx="36"
+          cy="36"
+          r={r}
+          fill="none"
+          stroke={colors.stroke}
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span className="text-sm font-semibold text-gray-900 -mt-14 rotate-0">{value}</span>
+      <span className="text-xs text-gray-500 text-center mt-10">{label}</span>
+    </div>
+  )
+}
+
+function GanttChart({ streams, roadmap }: { streams: RsStream[]; roadmap: RsRoadmap | null }) {
+  if (!roadmap?.segments.length) {
+    return <p className="text-sm text-gray-500">Build a roadmap to see the timeline.</p>
+  }
+  const maxWeek =
+    Math.max(
+      ...roadmap.segments.map((s) => s.start_week + s.duration_weeks),
+      roadmap.projected_cumulative_revenue_usd.length
+    ) || 12
+
+  return (
+    <div className="space-y-3">
+      {roadmap.segments.map((seg) => {
+        const stream = streams.find((s) => s.id === seg.stream_id)
+        if (!stream) return null
+        const left = (seg.start_week / maxWeek) * 100
+        const width = Math.max(4, (seg.duration_weeks / maxWeek) * 100)
+        return (
+          <div key={seg.stream_id} className="space-y-1">
+            <div className="flex justify-between text-xs text-gray-600">
+              <span className="font-medium text-gray-800 truncate pr-2">{stream.title}</span>
+              <span>
+                wk {seg.start_week + 1}–{seg.start_week + seg.duration_weeks}
+                {seg.parallel_group ? ' · parallel' : ''}
+              </span>
+            </div>
+            <div className="relative h-3 rounded-full bg-gray-100 overflow-hidden">
+              <div
+                className="absolute top-0 h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-500"
+                style={{ left: `${left}%`, width: `${width}%` }}
+              />
+            </div>
+          </div>
+        )
+      })}
+      {roadmap.projected_cumulative_revenue_usd.length > 0 && (
+        <p className="text-xs text-gray-500 pt-2 border-t">
+          Projected cumulative revenue by end of horizon:{' '}
+          <strong>
+            {formatMoney(
+              roadmap.projected_cumulative_revenue_usd[
+                roadmap.projected_cumulative_revenue_usd.length - 1
+              ]
+            )}
+          </strong>
+          {roadmap.meets_revenue_goal ? ' · meets revenue goal' : ' · below revenue goal'}
+        </p>
+      )}
+      {roadmap.notes && <p className="text-sm text-gray-600">{roadmap.notes}</p>}
+    </div>
+  )
+}
+
+function StreamCard({
+  stream,
+  recommended,
+  expanded,
+  loadingPlan,
+  onToggleSelect,
+  onTogglePlan,
+  onExpand,
+}: {
+  stream: RsStream
+  recommended: boolean
+  expanded: boolean
+  loadingPlan: boolean
+  onToggleSelect: () => void
+  onTogglePlan: () => void
+  onExpand: () => void
+}) {
+  return (
+    <div
+      className={`rounded-xl border p-4 space-y-3 ${recommended ? 'border-amber-300 bg-amber-50/50' : 'border-gray-200 bg-white'}`}
+    >
+      <div className="flex flex-wrap items-start gap-3 justify-between">
+        <div className="flex-1 min-w-[200px]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-semibold text-gray-900">{stream.title}</h3>
+            {recommended && (
+              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-medium">
+                Top pick
+              </span>
+            )}
+            {stream.source === 'ai_branch' && (
+              <span className="text-xs px-2 py-0.5 rounded-full bg-violet-100 text-violet-800">
+                AI branch
+              </span>
+            )}
+          </div>
+          <p className="text-sm text-gray-600 mt-1">{stream.description}</p>
+          <p className="text-xs text-gray-500 mt-2">{stream.rationale}</p>
+        </div>
+        <div className="flex gap-2 shrink-0">
+          <RadialMetric label="Value" value={stream.value_score} tone="emerald" />
+          <RadialMetric label="Likely" value={stream.probability} tone="sky" />
+          <RadialMetric label="Difficulty" value={stream.difficulty} tone="amber" />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-4 text-xs text-gray-600">
+        <span>Est. {stream.estimated_months ?? '?'} mo to revenue</span>
+        <span>{formatMoney(stream.estimated_monthly_revenue_usd)}/mo</span>
+        <span className="capitalize">{stream.kind}</span>
+      </div>
+      <div className="flex flex-wrap gap-3 items-center">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={stream.selected} onChange={onToggleSelect} />
+          On roadmap
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={stream.included_in_plan} onChange={onTogglePlan} />
+          In detailed plan
+        </label>
+        <button
+          type="button"
+          onClick={onExpand}
+          className="text-sm font-medium text-sky-700 hover:underline ml-auto"
+        >
+          {expanded ? 'Hide action plan' : 'Analyze how to do this'}
+        </button>
+      </div>
+      {expanded && (
+        <div className="border-t pt-3 text-sm">
+          {loadingPlan && (
+            <p className="flex items-center gap-2 text-gray-500">
+              <Loader2 className="h-4 w-4 animate-spin" /> Building action plan…
+            </p>
+          )}
+          {!loadingPlan && stream.action_plan && <ActionPlanView plan={stream.action_plan} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ActionPlanView({ plan }: { plan: RsStreamActionPlan }) {
+  return (
+    <div className="space-y-3">
+      <p>{plan.summary}</p>
+      <ol className="list-decimal pl-5 space-y-2">
+        {plan.steps.map((step) => (
+          <li key={step.title}>
+            <strong>{step.title}</strong> ({step.effort_days}d) — {step.description}
+          </li>
+        ))}
+      </ol>
+      {plan.leverage.length > 0 && (
+        <p>
+          <strong>Leverage:</strong> {plan.leverage.join(' · ')}
+        </p>
+      )}
+      {plan.barriers.length > 0 && (
+        <p>
+          <strong>Barriers:</strong> {plan.barriers.join(' · ')}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function formatSessionDate(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return 'Unknown'
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+export default function RevenueStreamerPage() {
+  const [session, setSession] = useState<RsSession | null>(null)
+  const [streams, setStreams] = useState<RsStream[]>([])
+  const [history, setHistory] = useState<RsSessionListItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [streamText, setStreamText] = useState('')
+  const [goalRevenue, setGoalRevenue] = useState('')
+  const [goalMonths, setGoalMonths] = useState('12')
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [planLoadingId, setPlanLoadingId] = useState<string | null>(null)
+  const [detailedPlan, setDetailedPlan] = useState<RsDetailedPlan | null>(null)
+  const [roadmap, setRoadmap] = useState<RsRoadmap | null>(null)
+  const startedRef = useRef<number | null>(null)
+
+  const step = session?.status ?? 'write'
+  const stepIndex = RS_STEPS.indexOf(step)
+  const recommendedId = session?.recommended_stream_id ?? null
+
+  const refresh = useCallback(async (sessionId?: string) => {
+    const q = sessionId ? `?sessionId=${sessionId}` : ''
+    const res = await fetch(`/api/modules/${MODULE_ID}${q}`)
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Load failed')
+    setSession(data.session)
+    setStreams(data.streams ?? [])
+    setHistory(data.history ?? [])
+    if (data.session?.stream_text) setStreamText(data.session.stream_text)
+    if (data.session?.goal_revenue_usd != null) {
+      setGoalRevenue(String(data.session.goal_revenue_usd))
+    }
+    if (data.session?.goal_months != null) {
+      setGoalMonths(String(data.session.goal_months))
+    }
+    if (data.session?.detailed_plan) setDetailedPlan(data.session.detailed_plan)
+    if (data.session?.roadmap) setRoadmap(data.session.roadmap)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        await refresh()
+        startedRef.current = Date.now()
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [refresh])
+
+  useEffect(() => {
+    fetch('/api/modules/access', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ moduleId: MODULE_ID }),
+    }).catch(() => {})
+  }, [])
+
+  const saveStreams = async (next: RsStream[]) => {
+    if (!session) return
+    setStreams(next)
+    const res = await fetch(`/api/modules/${MODULE_ID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: session.id,
+        streams: next.map((s) => ({
+          id: s.id,
+          title: s.title,
+          description: s.description,
+          kind: s.kind,
+          source: s.source,
+          parent_stream_id: s.parent_stream_id,
+          difficulty: s.difficulty,
+          probability: s.probability,
+          value_score: s.value_score,
+          estimated_months: s.estimated_months,
+          estimated_monthly_revenue_usd: s.estimated_monthly_revenue_usd,
+          rationale: s.rationale,
+          selected: s.selected,
+          included_in_plan: s.included_in_plan,
+          sort_order: s.sort_order,
+        })),
+      }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error)
+    setSession(data.session)
+    setStreams(data.streams)
+  }
+
+  const runAnalyze = async () => {
+    if (!session || streamText.trim().length < 40) {
+      setError('Write at least a few sentences about ways you could make money.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/modules/${MODULE_ID}/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: session.id, streamText }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setSession(data.session)
+      setStreams(data.streams)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Analysis failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const loadStreamPlan = async (streamId: string) => {
+    if (!session) return
+    setExpandedId(streamId)
+    const stream = streams.find((s) => s.id === streamId)
+    if (stream?.action_plan) return
+    setPlanLoadingId(streamId)
+    try {
+      const res = await fetch(`/api/modules/${MODULE_ID}/stream-plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: session.id, streamId }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setStreams((prev) =>
+        prev.map((s) =>
+          s.id === streamId ? { ...s, action_plan: data.actionPlan as RsStreamActionPlan } : s
+        )
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Plan failed')
+    } finally {
+      setPlanLoadingId(null)
+    }
+  }
+
+  const runRoadmap = async () => {
+    if (!session) return
+    const ids = streams.filter((s) => s.selected).map((s) => s.id)
+    if (ids.length === 0) {
+      setError('Select at least one stream for the roadmap.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const rev = goalRevenue.trim() ? Number(goalRevenue.replace(/,/g, '')) : null
+      const months = goalMonths.trim() ? Number(goalMonths) : null
+      const res = await fetch(`/api/modules/${MODULE_ID}/roadmap`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: session.id,
+          streamIds: ids,
+          goalRevenueUsd: rev,
+          goalMonths: months,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setSession(data.session)
+      setStreams(data.streams)
+      setRoadmap(data.roadmap)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Roadmap failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const runDetailedPlan = async () => {
+    if (!session) return
+    setBusy(true)
+    setError(null)
+    try {
+      const ids = streams.filter((s) => s.included_in_plan).map((s) => s.id)
+      const res = await fetch(`/api/modules/${MODULE_ID}/detailed-plan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: session.id, streamIds: ids }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setDetailedPlan(data.plan)
+      await refresh(session.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Plan generation failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const commitPlan = async () => {
+    if (!session) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/modules/${MODULE_ID}/commit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: session.id, createRevenueGoal: true }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setSession(data.session)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Commit failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const downloadPdf = () => {
+    if (!session) return
+    window.open(`/api/modules/${MODULE_ID}/download?sessionId=${session.id}`, '_blank')
+  }
+
+  const startNew = async () => {
+    setBusy(true)
+    try {
+      const res = await fetch(`/api/modules/${MODULE_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ startNew: true }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setSession(data.session)
+      setStreams([])
+      setStreamText('')
+      setDetailedPlan(null)
+      setRoadmap(null)
+      setExpandedId(null)
+      startedRef.current = Date.now()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not start session')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const goToStep = async (next: RsStep) => {
+    if (!session) return
+    await fetch(`/api/modules/${MODULE_ID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: session.id, status: next }),
+    })
+    setSession({ ...session, status: next })
+  }
+
+  const sortedStreams = useMemo(
+    () =>
+      [...streams].sort((a, b) => b.value_score - a.value_score || b.probability - a.probability),
+    [streams]
+  )
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-sky-600" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
+      <div className="max-w-4xl mx-auto px-4 py-8">
+        <div className="flex items-center gap-3 mb-6">
+          <Link href="/modules" className="text-gray-500 hover:text-gray-800">
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+          <Coins className="h-8 w-8 text-amber-500" />
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Revenue Streamer</h1>
+            <p className="text-sm text-gray-600">
+              Map income streams, rank upside, and ship a roadmap to your dashboard.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2 mb-6">
+          {RS_STEPS.map((s, i) => (
+            <span
+              key={s}
+              className={`text-xs px-3 py-1 rounded-full ${i <= stepIndex ? 'bg-sky-100 text-sky-800' : 'bg-gray-100 text-gray-500'}`}
+            >
+              {STEP_META[s].label}
+            </span>
+          ))}
+        </div>
+
+        {error && <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-800 text-sm">{error}</div>}
+
+        <section className="bg-white rounded-2xl border shadow-sm p-6 mb-6">
+          <h2 className="text-lg font-semibold">{STEP_META[step].title}</h2>
+          <p className="text-sm text-gray-600 mt-1">{STEP_META[step].hint}</p>
+
+          {step === 'write' && (
+            <div className="mt-4 space-y-4">
+              <textarea
+                className="w-full min-h-[220px] rounded-xl border p-4 text-sm"
+                placeholder="I could freelance… sell… teach… license… consulting… rental… content…"
+                value={streamText}
+                onChange={(e) => setStreamText(e.target.value)}
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={runAnalyze}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-600 text-white font-medium disabled:opacity-50"
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                Analyze revenue streams
+              </button>
+            </div>
+          )}
+
+          {step === 'streams' && (
+            <div className="mt-4 space-y-4">
+              {sortedStreams.map((stream) => (
+                <StreamCard
+                  key={stream.id}
+                  stream={stream}
+                  recommended={stream.id === recommendedId}
+                  expanded={expandedId === stream.id}
+                  loadingPlan={planLoadingId === stream.id}
+                  onToggleSelect={() => {
+                    const next = streams.map((s) =>
+                      s.id === stream.id ? { ...s, selected: !s.selected } : s
+                    )
+                    saveStreams(next).catch((e) => setError(String(e)))
+                  }}
+                  onTogglePlan={() => {
+                    const next = streams.map((s) =>
+                      s.id === stream.id ? { ...s, included_in_plan: !s.included_in_plan } : s
+                    )
+                    saveStreams(next).catch((e) => setError(String(e)))
+                  }}
+                  onExpand={() =>
+                    expandedId === stream.id ? setExpandedId(null) : void loadStreamPlan(stream.id)
+                  }
+                />
+              ))}
+              <button
+                type="button"
+                onClick={() => goToStep('goals')}
+                className="inline-flex items-center gap-2 text-sky-700 font-medium"
+              >
+                Continue to goals <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {step === 'goals' && (
+            <div className="mt-4 space-y-4">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <label className="block text-sm">
+                  Revenue goal (USD)
+                  <input
+                    className="mt-1 w-full border rounded-lg px-3 py-2"
+                    value={goalRevenue}
+                    onChange={(e) => setGoalRevenue(e.target.value)}
+                    placeholder="50000"
+                  />
+                </label>
+                <label className="block text-sm">
+                  Timeframe (months)
+                  <input
+                    className="mt-1 w-full border rounded-lg px-3 py-2"
+                    value={goalMonths}
+                    onChange={(e) => setGoalMonths(e.target.value)}
+                    placeholder="12"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={runRoadmap}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium"
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <TrendingUp className="h-4 w-4" />
+                )}
+                Build Gantt roadmap
+              </button>
+              <GanttChart streams={streams} roadmap={roadmap ?? session?.roadmap ?? null} />
+              <button
+                type="button"
+                onClick={() => goToStep('plan')}
+                className="inline-flex items-center gap-2 text-sky-700 font-medium"
+              >
+                Continue to plan <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {step === 'plan' && (
+            <div className="mt-4 space-y-4">
+              <p className="text-sm text-gray-600">
+                Toggle streams above (return to Streams) or use checkboxes on each card. Generate
+                the consolidated plan, then export or add to LifeStacks.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={runDetailedPlan}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-600 text-white font-medium"
+                >
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Target className="h-4 w-4" />
+                  )}
+                  Generate detailed plan
+                </button>
+                <button
+                  type="button"
+                  disabled={!detailedPlan && !session?.detailed_plan}
+                  onClick={downloadPdf}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border font-medium"
+                >
+                  <Download className="h-4 w-4" /> PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !(detailedPlan || session?.detailed_plan)}
+                  onClick={commitPlan}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-900 text-white font-medium"
+                >
+                  Add to dashboard
+                </button>
+              </div>
+              {(detailedPlan || session?.detailed_plan) && (
+                <MotionPlan plan={detailedPlan ?? session!.detailed_plan!} streams={streams} />
+              )}
+              <GanttChart streams={streams} roadmap={roadmap ?? session?.roadmap ?? null} />
+            </div>
+          )}
+
+          {step === 'complete' && (
+            <div className="mt-4 space-y-3">
+              <p className="flex items-center gap-2 text-emerald-700 font-medium">
+                <CheckCircle2 className="h-5 w-5" /> {session?.conclusion}
+              </p>
+              <Link href="/dashboard" className="text-sky-700 font-medium">
+                Open dashboard →
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white rounded-2xl border p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-medium flex items-center gap-2">
+              <History className="h-4 w-4" /> Past sessions
+            </h3>
+            <button
+              type="button"
+              onClick={startNew}
+              className="text-sm inline-flex items-center gap-1 text-sky-700"
+            >
+              <Plus className="h-4 w-4" /> New
+            </button>
+          </div>
+          <ul className="space-y-2 text-sm">
+            {history.map((h) => (
+              <li key={h.id}>
+                <button
+                  type="button"
+                  className="text-left w-full hover:bg-gray-50 rounded p-2"
+                  onClick={() => refresh(h.id).catch((e) => setError(String(e)))}
+                >
+                  <span className="font-medium">{formatSessionDate(h.updated_at)}</span>
+                  <span className="text-gray-500">
+                    {' '}
+                    · {h.streams_count} streams · {h.status}
+                  </span>
+                  <p className="text-gray-600 truncate">{h.preview}</p>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function MotionPlan({ plan, streams }: { plan: RsDetailedPlan; streams: RsStream[] }) {
+  return (
+    <div className="border rounded-xl p-4 text-sm space-y-2 max-h-80 overflow-y-auto">
+      <h4 className="font-semibold">{plan.title}</h4>
+      <p>{plan.executive_summary}</p>
+      <ul className="space-y-2 pt-2">
+        {plan.actions.slice(0, 40).map((a, i) => {
+          const st = streams.find((s) => s.id === a.stream_id)
+          return (
+            <li key={`${a.title}-${i}`} className="border-t pt-2">
+              <strong>
+                Wk {a.due_week}: {a.title}
+              </strong>
+              {st && <span className="text-gray-500"> ({st.title})</span>}
+              <p className="text-gray-600">{a.description}</p>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}

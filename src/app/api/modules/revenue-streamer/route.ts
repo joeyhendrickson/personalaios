@@ -1,0 +1,133 @@
+import { NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { collectRevenueStreamerContext } from '@/lib/revenue-streamer/context'
+import {
+  createSession,
+  isMissingRsTable,
+  loadExercise,
+  loadLatestSession,
+  loadSessionList,
+  replaceStreams,
+  RS_MIGRATION_HINT,
+  updateSessionFields,
+} from '@/lib/revenue-streamer/persist'
+import { saveSessionSchema } from '@/lib/revenue-streamer/validate'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export async function GET(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  try {
+    const requestedId = new URL(request.url).searchParams.get('sessionId')
+    const sessionId = requestedId && UUID_RE.test(requestedId) ? requestedId : null
+    const [requested, latest, history, lifeContext] = await Promise.all([
+      sessionId ? loadExercise(supabase, user.id, sessionId) : Promise.resolve(null),
+      sessionId ? Promise.resolve(null) : loadLatestSession(supabase, user.id),
+      loadSessionList(supabase, user.id),
+      collectRevenueStreamerContext(supabase, user.id),
+    ])
+
+    const exercise = requested ?? (latest ? await loadExercise(supabase, user.id, latest.id) : null)
+    if (sessionId && !requested) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 })
+    }
+
+    return NextResponse.json({
+      session: exercise?.session ?? null,
+      streams: exercise?.streams ?? [],
+      history,
+      lifeContext,
+    })
+  } catch (error) {
+    console.error('Revenue Streamer GET:', error)
+    const missing = isMissingRsTable(error)
+    return NextResponse.json(
+      { error: missing ? RS_MIGRATION_HINT : 'Failed to load session' },
+      { status: missing ? 409 : 500 }
+    )
+  }
+}
+
+export async function POST(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  try {
+    const body = saveSessionSchema.parse(await request.json())
+    let sessionId = body.sessionId
+
+    if (body.startNew || !sessionId) {
+      const session = await createSession(supabase, user.id)
+      sessionId = session.id
+      if (!body.streams && body.streamText === undefined && !body.status) {
+        const [history, lifeContext] = await Promise.all([
+          loadSessionList(supabase, user.id),
+          collectRevenueStreamerContext(supabase, user.id),
+        ])
+        return NextResponse.json({
+          session,
+          streams: [],
+          history,
+          lifeContext,
+        })
+      }
+    }
+
+    if (!sessionId) {
+      return NextResponse.json({ error: 'sessionId required' }, { status: 400 })
+    }
+
+    const patch: Parameters<typeof updateSessionFields>[3] = {}
+    if (body.status) patch.status = body.status
+    if (body.streamText !== undefined) patch.stream_text = body.streamText
+    if (body.goalRevenueUsd !== undefined) patch.goal_revenue_usd = body.goalRevenueUsd
+    if (body.goalMonths !== undefined) patch.goal_months = body.goalMonths
+
+    const session =
+      Object.keys(patch).length > 0
+        ? await updateSessionFields(supabase, user.id, sessionId, patch)
+        : (await loadExercise(supabase, user.id, sessionId))?.session
+
+    if (!session) {
+      return NextResponse.json({ error: 'Session not found' }, { status: 404 })
+    }
+
+    let streams = (await loadExercise(supabase, user.id, sessionId))?.streams ?? []
+    if (body.streams) {
+      streams = await replaceStreams(supabase, user.id, sessionId, body.streams)
+    }
+
+    const [history, lifeContext] = await Promise.all([
+      loadSessionList(supabase, user.id),
+      collectRevenueStreamerContext(supabase, user.id),
+    ])
+
+    return NextResponse.json({
+      session: (await loadExercise(supabase, user.id, sessionId))?.session ?? session,
+      streams,
+      history,
+      lifeContext,
+    })
+  } catch (error) {
+    console.error('Revenue Streamer POST:', error)
+    const missing = isMissingRsTable(error)
+    return NextResponse.json(
+      { error: missing ? RS_MIGRATION_HINT : 'Failed to save session' },
+      { status: missing ? 409 : 500 }
+    )
+  }
+}

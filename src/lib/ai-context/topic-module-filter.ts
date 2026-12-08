@@ -192,7 +192,7 @@ const BROAD_PHRASES = [
 ]
 
 const TOPIC_TO_MODULES: Record<string, string[]> = {
-  financial: ['budget-optimizer', 'day-trader'],
+  financial: ['budget-optimizer', 'day-trader', 'revenue-streamer'],
   trading: ['day-trader', 'budget-optimizer'],
   emotional: [
     'narrative-integration',
@@ -219,7 +219,7 @@ const TOPIC_TO_MODULES: Record<string, string[]> = {
   productivity: ['calendar-ai', 'habit-master'],
   grocery: ['grocery-optimizer', 'budget-optimizer'],
   writing: ['write-in-my-voice', 'resume-builder'],
-  career: ['resume-builder', 'write-in-my-voice', 'about-me'],
+  career: ['resume-builder', 'write-in-my-voice', 'about-me', 'revenue-streamer'],
   personality: ['about-me', 'dream-catcher', 'narrative-integration'],
 }
 

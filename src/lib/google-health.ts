@@ -98,34 +98,74 @@ function authHeaders(accessToken: string) {
   return { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' }
 }
 
+export function googleHealthApiErrorMessage(err: unknown): string {
+  if (!axios.isAxiosError(err)) return err instanceof Error ? err.message : String(err)
+  const data = err.response?.data
+  if (data && typeof data === 'object') {
+    const nested = (data as { error?: { message?: string } }).error?.message
+    if (nested) return nested
+    const message = (data as { message?: string }).message
+    if (message) return message
+  }
+  return err.message
+}
+
+export function isGoogleHealthAccountNotLinkedError(err: unknown): boolean {
+  const msg = googleHealthApiErrorMessage(err).toLowerCase()
+  return msg.includes('account_not_linked') || msg.includes('not linked to google health')
+}
+
+export async function fetchHealthIdentity(
+  accessToken: string
+): Promise<{ healthUserId: string | null; legacyUserId: string | null }> {
+  const { data } = await axios.get(`${HEALTH_BASE}/users/me/identity`, {
+    headers: authHeaders(accessToken),
+  })
+  return {
+    healthUserId: (data?.healthUserId as string) ?? null,
+    legacyUserId: (data?.legacyUserId as string) ?? null,
+  }
+}
+
+/** YYYY-MM-DD from a Date parsed via dateFromYmd (UTC midnight). */
 function ymd(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
+  const y = date.getUTCFullYear()
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const d = String(date.getUTCDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
 }
 
 function nextYmd(date: Date): string {
-  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+  const next = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1))
   return ymd(next)
 }
 
+const ROLLUP_SOURCE_FAMILIES = [
+  'users/me/dataSourceFamilies/all-sources',
+  'users/me/dataSourceFamilies/google-wearables',
+  'users/me/dataSourceFamilies/google-sources',
+] as const
+
 /** Closed-open civil day interval (end is exclusive at midnight next day). */
-function civilDayRange(date: Date) {
-  const y = date.getFullYear()
-  const m = date.getMonth() + 1
-  const d = date.getDate()
-  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+function civilDayRange(date: Date, dataSourceFamily = ROLLUP_SOURCE_FAMILIES[0]) {
+  const y = date.getUTCFullYear()
+  const m = date.getUTCMonth() + 1
+  const d = date.getUTCDate()
+  const next = new Date(Date.UTC(y, m - 1, d + 1))
   return {
     range: {
       start: { date: { year: y, month: m, day: d }, time: { hours: 0, minutes: 0, seconds: 0 } },
       end: {
-        date: { year: next.getFullYear(), month: next.getMonth() + 1, day: next.getDate() },
+        date: {
+          year: next.getUTCFullYear(),
+          month: next.getUTCMonth() + 1,
+          day: next.getUTCDate(),
+        },
         time: { hours: 0, minutes: 0, seconds: 0 },
       },
     },
     windowSizeDays: 1,
-    dataSourceFamily: 'users/me/dataSourceFamilies/all-sources',
+    dataSourceFamily,
   }
 }
 
@@ -144,19 +184,21 @@ function stepsFromRollupPoint(point: Record<string, unknown>): number | null {
 
 /** Daily step total via dailyRollUp. */
 export async function fetchDailySteps(accessToken: string, date: Date): Promise<number | null> {
-  try {
-    const { data } = await axios.post(
-      `${HEALTH_BASE}/users/me/dataTypes/steps/dataPoints:dailyRollUp`,
-      civilDayRange(date),
-      { headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' } }
-    )
-    const points: Array<Record<string, unknown>> = data?.rollupDataPoints ?? []
-    if (points.length) {
-      const total = points.reduce((acc, p) => acc + (stepsFromRollupPoint(p) ?? 0), 0)
-      if (Number.isFinite(total)) return total
+  for (const dataSourceFamily of ROLLUP_SOURCE_FAMILIES) {
+    try {
+      const { data } = await axios.post(
+        `${HEALTH_BASE}/users/me/dataTypes/steps/dataPoints:dailyRollUp`,
+        civilDayRange(date, dataSourceFamily),
+        { headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' } }
+      )
+      const points: Array<Record<string, unknown>> = data?.rollupDataPoints ?? []
+      if (points.length) {
+        const total = points.reduce((acc, p) => acc + (stepsFromRollupPoint(p) ?? 0), 0)
+        if (Number.isFinite(total)) return total
+      }
+    } catch {
+      // try next source family or list fallback
     }
-  } catch {
-    // fall through to list fallback
   }
 
   // Fallback: reconcile step intervals for the civil day.
@@ -289,19 +331,21 @@ export async function fetchRestingHeartRate(
     // fall through to rollup fallback
   }
 
-  try {
-    const { data } = await axios.post(
-      `${HEALTH_BASE}/users/me/dataTypes/daily-resting-heart-rate/dataPoints:dailyRollUp`,
-      civilDayRange(date),
-      { headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' } }
-    )
-    const points: Array<Record<string, unknown>> = data?.rollupDataPoints ?? []
-    for (let i = points.length - 1; i >= 0; i--) {
-      const bpm = restingHeartRateFromRollup(points[i])
-      if (bpm !== null) return bpm
+  for (const dataSourceFamily of ROLLUP_SOURCE_FAMILIES) {
+    try {
+      const { data } = await axios.post(
+        `${HEALTH_BASE}/users/me/dataTypes/daily-resting-heart-rate/dataPoints:dailyRollUp`,
+        civilDayRange(date, dataSourceFamily),
+        { headers: { ...authHeaders(accessToken), 'Content-Type': 'application/json' } }
+      )
+      const points: Array<Record<string, unknown>> = data?.rollupDataPoints ?? []
+      for (let i = points.length - 1; i >= 0; i--) {
+        const bpm = restingHeartRateFromRollup(points[i])
+        if (bpm !== null) return bpm
+      }
+    } catch {
+      // try next source family
     }
-  } catch {
-    return null
   }
 
   return null

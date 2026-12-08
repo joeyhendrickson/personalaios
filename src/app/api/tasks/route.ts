@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { z } from 'zod'
+import { optionalIsoDateSchema } from '@/lib/dashboard/optional-iso-date'
 
 /** Display order: high, then medium, then low. Unknown values treated as medium. */
 function taskPriorityRank(p: string | null | undefined): number {
@@ -39,6 +40,7 @@ const createTaskSchema = z.object({
     .default('other'),
   points_value: z.number().int().min(0).default(0),
   money_value: z.number().min(0).default(0),
+  due_date: optionalIsoDateSchema,
 })
 
 // GET /api/tasks - Get all tasks for the current user

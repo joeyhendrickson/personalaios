@@ -29,6 +29,15 @@ describe('LIFE_HACK_CATALOG', () => {
     })
   })
 
+  it('lists Revenue Streamer so it appears in Available Stacks', () => {
+    const rs = LIFE_HACK_CATALOG.find((module) => module.id === 'revenue-streamer')
+    expect(rs).toMatchObject({
+      id: 'revenue-streamer',
+      title: 'Revenue Streamer',
+      category: 'Finance',
+    })
+  })
+
   it('lists Demon Slayer so it appears in Available Stacks', () => {
     const ds = LIFE_HACK_CATALOG.find((module) => module.id === 'demon-slayer')
     expect(ds).toMatchObject({

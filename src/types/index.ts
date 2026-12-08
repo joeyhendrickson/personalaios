@@ -15,6 +15,8 @@ export interface Task {
   sort_order?: number
   /** Task band for dashboard ordering: high → medium → low */
   priority?: 'high' | 'medium' | 'low' | string
+  /** Optional due date (YYYY-MM-DD) for timeline / upcoming work */
+  due_date?: string | null
 }
 
 export interface Goal {
@@ -33,6 +35,8 @@ export interface Goal {
   project_sort_order?: number
   /** Optional link to a high-level goal (`goals` table). */
   goal_id?: string | null
+  /** Optional project milestone date (maps to `projects.deadline`) */
+  deadline?: string | null
   tasks?: Task[]
 }
 

@@ -155,6 +155,15 @@ export const LIFE_HACK_CATALOG: LifeHackModule[] = [
       'For converting named fears into next actions, risk mitigation, and emergency items (fires)',
   },
   {
+    id: 'revenue-streamer',
+    title: 'Revenue Streamer',
+    category: 'Finance',
+    description:
+      'Brain-dump income ideas, discover AI-suggested revenue branches, rank upside, and roadmap projects onto your dashboard.',
+    coachHint:
+      'For mapping monetization paths, side income, offer design, and revenue roadmaps tied to the user profile',
+  },
+  {
     id: 'demon-slayer',
     title: 'Demon Slayer',
     category: 'Wellness',

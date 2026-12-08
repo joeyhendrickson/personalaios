@@ -67,6 +67,9 @@ import { ExpandableDescription } from '@/components/ui/expandable-description'
 import { NextStepWelcome } from '@/components/dream-catcher/next-step-welcome'
 import { AppShell } from '@/components/layout/app-shell'
 import { TodayAtAGlance } from '@/components/dashboard/today-at-a-glance'
+import { UpcomingTimeline } from '@/components/dashboard/upcoming-timeline'
+import { toDateInputValue } from '@/lib/dashboard/optional-iso-date'
+import { formatCompactDate } from '@/lib/dashboard/glance'
 import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
 import { useUnderstanding } from '@/components/about-me/use-understanding'
 
@@ -486,6 +489,7 @@ export default function Dashboard() {
     category: 'other',
     target_points: '10',
     goal_id: '',
+    deadline: '',
   })
   const [editProjectGoalId, setEditProjectGoalId] = useState('')
 
@@ -495,6 +499,7 @@ export default function Dashboard() {
     category: 'other',
     points_value: '5',
     weekly_goal_id: '',
+    due_date: '',
   })
 
   // Fetch data on component mount
@@ -772,6 +777,9 @@ export default function Dashboard() {
       console.error('Error fetching dashboard data:', error)
     } finally {
       setLoading(false)
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dashboard-refreshed'))
+      }
     }
   }
 
@@ -1052,6 +1060,7 @@ export default function Dashboard() {
             target_points: parseIntFromForm(newGoal.target_points, 10, { min: 1 }),
             target_money: 0,
             ...(newGoal.goal_id ? { goal_id: newGoal.goal_id } : {}),
+            ...(newGoal.deadline ? { deadline: newGoal.deadline } : {}),
           }),
         })
 
@@ -1067,6 +1076,7 @@ export default function Dashboard() {
             category: 'other',
             target_points: '10',
             goal_id: '',
+            deadline: '',
           })
           setShowAddGoal(false)
           alert('Project created successfully!')
@@ -1105,6 +1115,7 @@ export default function Dashboard() {
             category: newTask.category,
             points_value: parseIntFromForm(newTask.points_value, 5, { min: 1 }),
             money_value: 0,
+            ...(newTask.due_date ? { due_date: newTask.due_date } : {}),
           }),
         })
 
@@ -1116,6 +1127,7 @@ export default function Dashboard() {
             category: 'other',
             points_value: '5',
             weekly_goal_id: '',
+            due_date: '',
           })
           setShowAddTask(false)
           alert('Task created successfully!')
@@ -1549,6 +1561,7 @@ export default function Dashboard() {
     target_points: number
     progress: number
     goal_id?: string | null
+    deadline?: string | null
   }) => {
     if (!editingGoal) return
 
@@ -1565,6 +1578,10 @@ export default function Dashboard() {
           metadataPayload.goal_id = updatedGoal.goal_id
         } else {
           metadataPayload.goal_id = null
+        }
+
+        if (updatedGoal.deadline !== undefined) {
+          metadataPayload.deadline = updatedGoal.deadline
         }
 
         const response = await fetch(`/api/projects/${editingGoal.id}`, {
@@ -1767,6 +1784,8 @@ export default function Dashboard() {
       {trialUser && <TrialStatusBanner email={trialUser.email} />}
 
       {showLifePlanWelcome && <NextStepWelcome onDismiss={() => setShowLifePlanWelcome(false)} />}
+
+      <UpcomingTimeline />
 
       <TodayAtAGlance onProfile={setShellProfile} />
 
@@ -2828,6 +2847,11 @@ export default function Dashboard() {
                                           <span className="truncate">🎯 {linkedGoalTitle}</span>
                                         </span>
                                       ) : null}
+                                      {toDateInputValue((goal as Goal).deadline) ? (
+                                        <span className="project-milestone-badge inline-flex items-center rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-800">
+                                          🚩 Milestone {formatCompactDate((goal as Goal).deadline!)}
+                                        </span>
+                                      ) : null}
                                     </>
                                   }
                                 />
@@ -3593,6 +3617,17 @@ export default function Dashboard() {
                   placeholder="Default: 10 points"
                 />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Milestone date <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <input
+                  type="date"
+                  value={newGoal.deadline}
+                  onChange={(e) => setNewGoal({ ...newGoal, deadline: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
               <div className="flex space-x-3">
                 <button
                   type="button"
@@ -3714,6 +3749,18 @@ export default function Dashboard() {
                   onChange={(e) => setNewTask({ ...newTask, points_value: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   min="1"
+                  disabled={addTaskGuard.isRunning}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Due date <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <input
+                  type="date"
+                  value={newTask.due_date}
+                  onChange={(e) => setNewTask({ ...newTask, due_date: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   disabled={addTaskGuard.isRunning}
                 />
               </div>
@@ -4231,6 +4278,17 @@ export default function Dashboard() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Milestone date <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <input
+                  type="date"
+                  defaultValue={toDateInputValue(editingGoal.deadline)}
+                  id="edit-goal-deadline"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
                   Current Progress (%)
                 </label>
                 <input
@@ -4272,6 +4330,9 @@ export default function Dashboard() {
                       0,
                       { min: 0, max: 100 }
                     )
+                    const deadlineRaw = (
+                      document.getElementById('edit-goal-deadline') as HTMLInputElement
+                    )?.value?.trim()
 
                     if (!title) {
                       alert('Please enter a project title')
@@ -4290,6 +4351,7 @@ export default function Dashboard() {
                       target_points,
                       progress,
                       goal_id: editProjectGoalId || null,
+                      deadline: deadlineRaw ? deadlineRaw : null,
                     })
                   }}
                   disabled={updateProjectGuard.isRunning}
@@ -4410,6 +4472,17 @@ export default function Dashboard() {
                   <option value="completed">Completed</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Due date <span className="text-gray-400 text-xs">(optional)</span>
+                </label>
+                <input
+                  type="date"
+                  defaultValue={toDateInputValue(editingTask.due_date)}
+                  id="edit-task-due-date"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
               <div className="flex space-x-3">
                 <button
                   onClick={() => {
@@ -4431,6 +4504,9 @@ export default function Dashboard() {
                     const status = (
                       document.getElementById('edit-task-status') as HTMLSelectElement
                     )?.value as 'pending' | 'in_progress' | 'completed'
+                    const due_date_raw = (
+                      document.getElementById('edit-task-due-date') as HTMLInputElement
+                    )?.value?.trim()
 
                     updateTask({
                       title,
@@ -4439,6 +4515,7 @@ export default function Dashboard() {
                       weekly_goal_id: weekly_goal_id || undefined,
                       points_value,
                       status,
+                      due_date: due_date_raw ? due_date_raw : null,
                     })
                   }}
                   className="flex-1 bg-black text-white py-2 px-4 rounded-md hover:bg-gray-800 transition-colors"

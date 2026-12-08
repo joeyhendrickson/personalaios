@@ -22,6 +22,7 @@ export const MODULE_LABELS: Record<string, string> = {
   'email-alerts': 'Email Alerts',
   'fears-to-action': 'Fears to Action Method',
   'demon-slayer': 'Demon Slayer',
+  'revenue-streamer': 'Revenue Streamer',
   'calendar-ai': 'Lifestacks Calendar',
   'project-plan-builder': 'Project Plan Builder',
   'raid-monitoring': 'RAID Monitoring',

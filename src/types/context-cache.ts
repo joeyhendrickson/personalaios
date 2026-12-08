@@ -47,7 +47,16 @@ export interface StructuredStateSummary {
   installedModules: string[]
   topGoals: Array<{ title: string; category?: string; progress: string; goalType?: string }>
   topDashboardProjects?: Array<{ title: string; category?: string; progress: string }>
-  topTasks: Array<{ title: string; category?: string; status: string }>
+  topTasks: Array<{ title: string; category?: string; status: string; dueDate?: string }>
+  upcomingTimeline?: Array<{
+    title: string
+    dateIso: string
+    kind: 'task' | 'project'
+    priority: string
+    overdue?: boolean
+  }>
+  openTasksMissingDueDate?: number
+  highPriorityTasksMissingDueDate?: string[]
   topPriorities: Array<{ title: string; level?: string }>
   topHabits?: string[]
   firePriorities: Array<{ title: string }>

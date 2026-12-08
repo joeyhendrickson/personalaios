@@ -38,6 +38,7 @@ import {
   Mail,
   Flame,
   Sword,
+  Coins,
 } from 'lucide-react'
 import RatingStars from '@/components/rating-stars'
 import { UnderstandingMeter } from '@/components/about-me/understanding-meter'
@@ -120,6 +121,25 @@ const modules: Module[] = [
     icon: <DollarSign className="h-8 w-8" />,
     status: 'available',
     features: ['Expense Tracking', 'Budget Analysis', 'Savings Goals', 'Investment Advice'],
+    need: 'handle-money',
+  },
+  {
+    id: 'revenue-streamer',
+    title: 'Revenue Streamer',
+    description:
+      'Stream-of-consciousness writing about every way you could make money — AI finds branches, scores difficulty and upside, builds a Gantt roadmap, and adds projects and tasks to your dashboard.',
+    category: 'Finance',
+    icon: <Coins className="h-8 w-8" />,
+    status: 'available',
+    features: [
+      'Income stream mapping',
+      'AI revenue branches',
+      'Difficulty & probability radials',
+      'Top stream recommendation',
+      'Gantt revenue roadmap',
+      'PDF action plan',
+      'Dashboard sync',
+    ],
     need: 'handle-money',
   },
   {
@@ -704,6 +724,20 @@ const MODULE_KEYWORDS: Record<string, string[]> = {
     'cover letter',
     'ats',
     'job description',
+  ],
+  'revenue-streamer': [
+    'revenue',
+    'income',
+    'money',
+    'side hustle',
+    'freelance',
+    'monetize',
+    'streamer',
+    'business',
+    'offer',
+    'product',
+    'service',
+    'roadmap',
   ],
   'fears-to-action': [
     'fear',

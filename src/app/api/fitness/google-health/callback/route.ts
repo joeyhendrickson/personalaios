@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { encrypt } from '@/lib/crypto'
-import { exchangeGoogleHealthCode, getConnectedEmail } from '@/lib/google-health'
+import {
+  exchangeGoogleHealthCode,
+  getConnectedEmail,
+  fetchHealthIdentity,
+  isGoogleHealthAccountNotLinkedError,
+} from '@/lib/google-health'
 import { HEALTH_PROVIDER } from '@/lib/fitness/provider-connection'
 
 function fitnessUrl(params: string) {
@@ -45,6 +50,15 @@ export async function GET(request: NextRequest) {
       ? new Date(tokens.expiry_date).toISOString()
       : new Date(Date.now() + 3600_000).toISOString()
     const email = await getConnectedEmail(tokens.access_token)
+
+    try {
+      await fetchHealthIdentity(tokens.access_token)
+    } catch (e) {
+      if (isGoogleHealthAccountNotLinkedError(e)) {
+        return NextResponse.redirect(fitnessUrl('health=error&reason=account_not_linked'))
+      }
+      console.warn('Google Health identity check failed during connect:', e)
+    }
 
     const { error: dbError } = await supabase.from('fitness_provider_connections').upsert(
       {

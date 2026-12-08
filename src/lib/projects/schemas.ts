@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { optionalIsoDateSchema } from '@/lib/dashboard/optional-iso-date'
 
 export const projectCategorySchema = z
   .string()
@@ -20,7 +21,7 @@ export const createProjectSchema = z.object({
   target_money: z.number().min(0).default(0),
   current_points: z.number().int().min(0).default(0),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  deadline: z.string().optional(),
+  deadline: optionalIsoDateSchema,
 })
 
 export const updateProjectSchema = z.object({
@@ -32,7 +33,7 @@ export const updateProjectSchema = z.object({
   target_money: z.number().min(0).optional(),
   current_points: z.number().int().min(0).optional(),
   priority: z.enum(['low', 'medium', 'high']).optional(),
-  deadline: z.string().optional(),
+  deadline: optionalIsoDateSchema,
 })
 
 export function formatZodIssues(error: z.ZodError): string {

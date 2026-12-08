@@ -26,6 +26,36 @@ const catalog: Record<string, Record<Language, ModuleCatalogEntry>> = {
       ],
     },
   },
+  'revenue-streamer': {
+    en: {
+      title: 'Revenue Streamer',
+      description:
+        'Stream-of-consciousness writing about every way you could make money — AI finds branches, scores difficulty and upside, builds a Gantt roadmap, and syncs to your dashboard.',
+      features: [
+        'Income stream mapping',
+        'AI revenue branches',
+        'Difficulty & probability radials',
+        'Top stream recommendation',
+        'Gantt revenue roadmap',
+        'PDF action plan',
+        'Dashboard sync',
+      ],
+    },
+    es: {
+      title: 'Revenue Streamer',
+      description:
+        'Escritura de flujo sobre todas las formas en que podrías ganar dinero: la IA encuentra ramas, puntúa dificultad y potencial, arma un roadmap Gantt y lo sincroniza con tu panel.',
+      features: [
+        'Mapa de flujos de ingreso',
+        'Ramas de ingresos con IA',
+        'Radiales de dificultad y probabilidad',
+        'Recomendación principal',
+        'Roadmap de ingresos Gantt',
+        'Plan de acción en PDF',
+        'Sincronización con el panel',
+      ],
+    },
+  },
   'budget-optimizer': {
     en: {
       title: 'Budget Master',

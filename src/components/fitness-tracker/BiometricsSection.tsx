@@ -61,6 +61,7 @@ export default function BiometricsSection(props: {
   const [connecting, setConnecting] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [connectMessage, setConnectMessage] = useState('')
+  const [connectMessageTone, setConnectMessageTone] = useState<'success' | 'warning'>('success')
   const [connectError, setConnectError] = useState('')
 
   // "Request access" form (Testing-mode allowlist)
@@ -83,6 +84,7 @@ export default function BiometricsSection(props: {
     setSyncing(true)
     setConnectError('')
     setConnectMessage('')
+    setConnectMessageTone('success')
     try {
       const res = await fetch('/api/fitness/google-health/sync', {
         method: 'POST',
@@ -90,9 +92,13 @@ export default function BiometricsSection(props: {
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setConnectError([json?.error, json?.details].filter(Boolean).join(': ') || 'Sync failed')
+        const parts = [json?.error, json?.hint, json?.details].filter(Boolean)
+        setConnectError(parts.join(' ') || 'Sync failed')
       } else {
-        setConnectMessage(json?.message || 'Synced from Google Health.')
+        const tone = json?.severity === 'warning' ? 'warning' : 'success'
+        setConnectMessageTone(tone)
+        const msg = [json?.message, json?.hint].filter(Boolean).join(' ')
+        setConnectMessage(msg || 'Synced from Google Health.')
         const synced = Array.isArray(json?.biometrics) ? json.biometrics : undefined
         await onAfterSave(synced)
       }
@@ -125,6 +131,10 @@ export default function BiometricsSection(props: {
           'Google blocked this sign-in (Error 403). LifeStacks is still in Google OAuth Testing mode, so only approved Google accounts can connect. Submit your Google email below and we will allowlist it, or ask an admin to add you in Google Cloud Console under OAuth consent screen → Test users.'
         )
         setShowRequest(true)
+      } else if (reason === 'account_not_linked') {
+        setConnectError(
+          "Google signed in successfully, but this account doesn't have Google Health set up yet. Open the Fitbit or Google Health app with the same Google account, finish setup or device migration, then connect again."
+        )
       } else {
         setConnectError(`Couldn't connect Google Health (${reason}).`)
       }
@@ -447,7 +457,16 @@ export default function BiometricsSection(props: {
             </div>
           )}
 
-          {connectMessage && <p className="mt-3 text-sm text-green-700">{connectMessage}</p>}
+          {connectMessage && (
+            <p
+              className={`mt-3 text-sm ${
+                connectMessageTone === 'warning' ? 'text-amber-800' : 'text-green-700'
+              }`}
+              role={connectMessageTone === 'warning' ? 'status' : undefined}
+            >
+              {connectMessage}
+            </p>
+          )}
           {connectError && (
             <p className="mt-3 text-sm text-red-600" role="alert">
               {connectError}

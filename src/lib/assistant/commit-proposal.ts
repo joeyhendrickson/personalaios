@@ -99,6 +99,7 @@ export async function commitProposal(
         target_money: 0,
         current_points: 0,
         priority: payload.priority,
+        ...(payload.deadline ? { deadline: payload.deadline } : {}),
       })
       .select()
       .single()
@@ -151,6 +152,7 @@ export async function commitProposal(
         points_value: payload.points_value,
         money_value: 0,
         sort_order: nextSortOrder,
+        ...(payload.due_date ? { due_date: payload.due_date } : {}),
       })
       .select()
       .single()

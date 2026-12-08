@@ -11,6 +11,7 @@ import {
   isProjectCompleted,
   isTaskCompleted,
 } from '@/lib/life-coach/partition-user-data'
+import { buildUpcomingTimeline, countOpenTasksMissingDueDate } from '@/lib/dashboard/timeline'
 import { sumEarnedPoints } from '@/lib/points/sum-earned-points'
 import {
   aggregateClassifiedTransactions,
@@ -551,6 +552,13 @@ export function buildStructuredStateSummary(
     if (typeof gid === 'string' && gid) goalsWithProjects.add(gid)
   }
 
+  const timeline = buildUpcomingTimeline(
+    raw.tasks as Array<Record<string, unknown>>,
+    raw.dashboardProjects as Array<Record<string, unknown>>,
+    { limit: 12 }
+  )
+  const missingDue = countOpenTasksMissingDueDate(raw.tasks as Array<Record<string, unknown>>)
+
   return {
     weeklyPoints,
     dailyPoints,
@@ -588,7 +596,18 @@ export function buildStructuredStateSummary(
       title: (t.title as string) || 'Untitled',
       category: t.category as string,
       status: (t.status as string) || 'pending',
+      dueDate:
+        typeof t.due_date === 'string' && t.due_date.trim() ? t.due_date.slice(0, 10) : undefined,
     })),
+    upcomingTimeline: timeline.map((item) => ({
+      title: item.title,
+      dateIso: item.dateIso,
+      kind: item.kind,
+      priority: item.priority,
+      overdue: item.overdue,
+    })),
+    openTasksMissingDueDate: missingDue.total,
+    highPriorityTasksMissingDueDate: missingDue.highPriorityTitles,
     topHabits: raw.habits.slice(0, 5).map((h) => (h.title as string) || ''),
     topPriorities: raw.priorities.slice(0, 5).map((p) => ({
       title: (p.title as string) || 'Untitled',

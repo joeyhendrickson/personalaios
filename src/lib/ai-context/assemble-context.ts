@@ -134,6 +134,12 @@ export function formatStructuredState(s: StructuredStateSummary | null): string 
 
   const topProjectsFmt = topDp.map((p) => `${p.title} (${p.progress})`).join('; ') || 'None'
 
+  const timelineLines = asList(s.upcomingTimeline).map((item) => {
+    const overdue = item.overdue ? ' OVERDUE' : ''
+    const kind = item.kind === 'project' ? 'milestone' : 'task'
+    return `${item.dateIso} [${kind}, ${item.priority}${overdue}]: ${item.title}`
+  })
+
   // Planning maturity heuristics (uses goals vs projects counts and optional projects.goal_id linkage)
   const goalCount = s.totalGoals ?? 0
   const projectCount = totalProjects
@@ -167,7 +173,9 @@ export function formatStructuredState(s: StructuredStateSummary | null): string 
 - Open tasks: ${s.totalTasks}, Habits: ${s.totalHabits}, Priorities: ${s.activePriorities}, Completed today: ${s.completedTasksToday}
 - Completed/closed (context only, do not assign new work): goals=${s.completedGoalsCount ?? '—'}, projects=${s.completedProjectsCount ?? '—'}, tasks=${s.completedTasksCount ?? '—'}
 - Modules: ${installedModules.join(', ') || 'None'}
-- Top open tasks: ${topTasks.map((t) => `${t.title} [${t.status}]`).join('; ') || 'None'}
+- Top open tasks: ${topTasks.map((t) => `${t.title} [${t.status}]${t.dueDate ? ` due ${t.dueDate}` : ''}`).join('; ') || 'None'}
+- Upcoming timeline (date order; respect priority within the same day): ${timelineLines.join(' | ') || 'None — encourage the user to add due dates on high-priority tasks and milestone dates on projects'}
+- Open tasks missing due dates: ${s.openTasksMissingDueDate ?? 0}${(s.highPriorityTasksMissingDueDate?.length ?? 0) > 0 ? ` (high priority without dates: ${s.highPriorityTasksMissingDueDate!.join(', ')})` : ''}
 - Completed today: ${completedTodayList.map((t) => `${t.title} (${t.category || ''})`).join('; ') || 'None'}
 - Habits: ${topHabits.filter(Boolean).join('; ') || 'None'}
 - Priorities: ${topPriorities.map((p) => p.title).join('; ') || 'None'}

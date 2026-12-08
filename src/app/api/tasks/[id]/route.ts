@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { z } from 'zod'
+import { optionalIsoDateSchema } from '@/lib/dashboard/optional-iso-date'
 
 const updateTaskSchema = z.object({
   title: z.string().min(1).optional(),
@@ -38,6 +39,7 @@ const updateTaskSchema = z.object({
     .transform((val) => (val === '' ? undefined : val)),
   status: z.enum(['pending', 'in_progress', 'completed']).optional(),
   completed_at: z.string().nullable().optional(),
+  due_date: optionalIsoDateSchema,
 })
 
 // PATCH /api/tasks/[id] - Update task properties

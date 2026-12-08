@@ -49,7 +49,7 @@ export async function GET() {
           supabase
             .from('tasks')
             .select(
-              'id, title, status, priority, sort_order, weekly_goal_id, completed_at, created_at'
+              'id, title, status, priority, sort_order, weekly_goal_id, completed_at, created_at, due_date'
             )
             .eq('user_id', user.id)
             .order('created_at', { ascending: false })
@@ -108,7 +108,7 @@ export async function GET() {
       bankAccounts as BankAccountRow[],
       manualAccounts as ManualAccountRow[]
     )
-    const upcoming = selectUpcoming(goals, projects)
+    const upcoming = selectUpcoming(goals, projects, tasks)
     const focus = selectTopFocus(goals, projects, tasks)
     const insight = composeAiInsight({
       health,

@@ -42,7 +42,7 @@ export type GlanceUpcomingItem = {
   title: string
   dateLabel: string
   dateIso: string
-  kind: 'goal' | 'project'
+  kind: 'goal' | 'project' | 'task'
 }
 
 export type GlanceFocus = {
@@ -248,6 +248,7 @@ function upcomingDate(row: Record<string, unknown>): string | null {
 export function selectUpcoming(
   goals: Array<Record<string, unknown>>,
   projects: Array<Record<string, unknown>>,
+  tasks: Array<Record<string, unknown>> = [],
   now = new Date(),
   limit = 3
 ): GlanceUpcomingItem[] {
@@ -277,6 +278,19 @@ export function selectUpcoming(
       dateLabel: formatCompactDate(date),
       dateIso: date.slice(0, 10),
       kind: 'project',
+    })
+  }
+
+  for (const task of tasks) {
+    if (isTaskCompleted(task)) continue
+    const date = upcomingDate(task)
+    if (!date || date.slice(0, 10) < today) continue
+    rows.push({
+      id: String(task.id || `task-${rows.length}`),
+      title: String(task.title || 'Task'),
+      dateLabel: formatCompactDate(date),
+      dateIso: date.slice(0, 10),
+      kind: 'task',
     })
   }
 

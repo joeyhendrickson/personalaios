@@ -4,7 +4,13 @@ import {
   getValidHealthAccessToken,
   type FitnessProviderConnection,
 } from '@/lib/fitness/provider-connection'
-import { fetchDailySteps, fetchSleepMinutes, fetchRestingHeartRate } from '@/lib/google-health'
+import {
+  fetchDailySteps,
+  fetchSleepMinutes,
+  fetchRestingHeartRate,
+  fetchHealthIdentity,
+  isGoogleHealthAccountNotLinkedError,
+} from '@/lib/google-health'
 import { computeContextualEnergyLevel } from '@/lib/fitness/contextual-energy'
 import { normalizeBiometricRow } from '@/lib/fitness/normalize-biometrics'
 import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
@@ -165,6 +171,31 @@ export async function POST() {
     const timezone = profile?.timezone || 'America/New_York'
     const userToday = localDateString(timezone)
 
+    try {
+      await fetchHealthIdentity(accessToken)
+    } catch (e) {
+      if (isGoogleHealthAccountNotLinkedError(e)) {
+        const hint =
+          'This Google account is signed in but does not have an active Google Health profile yet. Open the Fitbit or Google Health app with the same account, finish setup or migration, sync your device, then try again.'
+        await supabase
+          .from('fitness_provider_connections')
+          .update({ last_sync_error: hint })
+          .eq('id', connection.id)
+        return NextResponse.json(
+          {
+            error: 'Google Health account is not set up yet',
+            hint,
+            needsHealthSetup: true,
+            biometrics: (await fetchUserBiometrics(db, user.id)).biometrics,
+          },
+          { status: 400 }
+        )
+      }
+    }
+
+    const metricsEnabled =
+      connection.import_sleep || connection.import_resting_heart_rate || connection.import_steps
+
     const DAYS_TO_SYNC = 7
     const now = new Date()
 
@@ -317,11 +348,21 @@ export async function POST() {
     }
 
     if (daysImported === 0) {
+      let message = 'Connected, but no recent Google Health data was available yet.'
+      let hint =
+        'Wearable data can take a few minutes to appear in Google Health after your device syncs. Confirm the Fitbit or Google Health app on your phone uses the same Google account you connected here, then tap Sync again.'
+      if (!metricsEnabled) {
+        hint =
+          'Turn on at least one import option (Sleep, Resting HR, or Steps) above, then sync again.'
+        message = 'Connected, but no metrics are selected for import.'
+      }
       return NextResponse.json({
         ok: true,
         daysImported,
         biometrics: fresh.biometrics,
-        message: 'Connected, but no recent Google Health data was available yet.',
+        message,
+        hint,
+        severity: 'warning',
       })
     }
 

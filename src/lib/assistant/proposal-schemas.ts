@@ -49,6 +49,10 @@ export const createProjectPayloadSchema = z.object({
   category: projectCategorySchema,
   target_points: z.number().int().min(0).default(10),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
+  deadline: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 })
 
 export const createTaskPayloadSchema = z.object({
@@ -59,6 +63,10 @@ export const createTaskPayloadSchema = z.object({
   project_title: z.string().min(1).max(255).optional(),
   category: taskCategorySchema.default('other'),
   points_value: z.number().int().min(1).max(1000).default(5),
+  due_date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 })
 
 export const createHabitPayloadSchema = z.object({
