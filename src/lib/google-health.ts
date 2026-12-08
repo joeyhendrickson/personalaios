@@ -146,8 +146,13 @@ const ROLLUP_SOURCE_FAMILIES = [
   'users/me/dataSourceFamilies/google-sources',
 ] as const
 
+type RollupSourceFamily = (typeof ROLLUP_SOURCE_FAMILIES)[number]
+
 /** Closed-open civil day interval (end is exclusive at midnight next day). */
-function civilDayRange(date: Date, dataSourceFamily = ROLLUP_SOURCE_FAMILIES[0]) {
+function civilDayRange(
+  date: Date,
+  dataSourceFamily: RollupSourceFamily = ROLLUP_SOURCE_FAMILIES[0]
+) {
   const y = date.getUTCFullYear()
   const m = date.getUTCMonth() + 1
   const d = date.getUTCDate()
