@@ -290,30 +290,56 @@ export default function RevenueStreamerPage() {
   const stepIndex = RS_STEPS.indexOf(step)
   const recommendedId = session?.recommended_stream_id ?? null
 
-  const refresh = useCallback(async (sessionId?: string) => {
-    const q = sessionId ? `?sessionId=${sessionId}` : ''
-    const res = await fetch(`/api/modules/${MODULE_ID}${q}`)
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error || 'Load failed')
-    setSession(data.session)
-    setStreams(data.streams ?? [])
-    setHistory(data.history ?? [])
-    if (data.session?.stream_text) setStreamText(data.session.stream_text)
-    if (data.session?.goal_revenue_usd != null) {
-      setGoalRevenue(String(data.session.goal_revenue_usd))
-    }
-    if (data.session?.goal_months != null) {
-      setGoalMonths(String(data.session.goal_months))
-    }
-    if (data.session?.detailed_plan) setDetailedPlan(data.session.detailed_plan)
-    if (data.session?.roadmap) setRoadmap(data.session.roadmap)
-  }, [])
+  const applyPayload = useCallback(
+    (data: { session: RsSession | null; streams?: RsStream[]; history?: RsSessionListItem[] }) => {
+      setSession(data.session)
+      setStreams(data.streams ?? [])
+      if (data.history) setHistory(data.history)
+      if (data.session?.stream_text) setStreamText(data.session.stream_text)
+      if (data.session?.goal_revenue_usd != null) {
+        setGoalRevenue(String(data.session.goal_revenue_usd))
+      }
+      if (data.session?.goal_months != null) {
+        setGoalMonths(String(data.session.goal_months))
+      }
+      if (data.session?.detailed_plan) setDetailedPlan(data.session.detailed_plan)
+      if (data.session?.roadmap) setRoadmap(data.session.roadmap)
+    },
+    []
+  )
+
+  const refresh = useCallback(
+    async (sessionId?: string) => {
+      const q = sessionId ? `?sessionId=${sessionId}` : ''
+      const res = await fetch(`/api/modules/${MODULE_ID}${q}`)
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Load failed')
+      applyPayload(data)
+    },
+    [applyPayload]
+  )
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        await refresh()
+        const res = await fetch(`/api/modules/${MODULE_ID}`)
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Load failed')
+        if (cancelled) return
+        if (data.session) {
+          applyPayload(data)
+        } else {
+          const created = await fetch(`/api/modules/${MODULE_ID}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ startNew: true }),
+          })
+          const createdData = await created.json()
+          if (!created.ok) throw new Error(createdData.error || 'Failed to start session')
+          if (cancelled) return
+          applyPayload(createdData)
+        }
         startedRef.current = Date.now()
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load')
@@ -324,7 +350,7 @@ export default function RevenueStreamerPage() {
     return () => {
       cancelled = true
     }
-  }, [refresh])
+  }, [applyPayload])
 
   useEffect(() => {
     fetch('/api/modules/access', {
@@ -367,18 +393,38 @@ export default function RevenueStreamerPage() {
     setStreams(data.streams)
   }
 
+  const ensureSession = async (): Promise<RsSession | null> => {
+    if (session) return session
+    const res = await fetch(`/api/modules/${MODULE_ID}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ startNew: true }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error || 'Could not start session')
+    applyPayload(data)
+    return data.session as RsSession
+  }
+
   const runAnalyze = async () => {
-    if (!session || streamText.trim().length < 40) {
-      setError('Write at least a few sentences about ways you could make money.')
+    const text = streamText.trim()
+    if (text.length < 40) {
+      setError(
+        'Write at least a few sentences (about 40+ characters) about ways you could make money.'
+      )
       return
     }
     setBusy(true)
     setError(null)
     try {
+      const active = await ensureSession()
+      if (!active) {
+        throw new Error('Could not start a session. Refresh the page and try again.')
+      }
       const res = await fetch(`/api/modules/${MODULE_ID}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: session.id, streamText }),
+        body: JSON.stringify({ sessionId: active.id, streamText: text }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
