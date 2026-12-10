@@ -426,7 +426,11 @@ export default function RevenueStreamerPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: active.id, streamText: text }),
       })
-      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string
+        session?: RsSession
+        streams?: RsStream[]
+      }
       if (!res.ok) {
         throw new Error(
           data.error ||
@@ -435,8 +439,7 @@ export default function RevenueStreamerPage() {
               : `Analysis failed (${res.status})`)
         )
       }
-      setSession(data.session)
-      setStreams(data.streams)
+      applyPayload({ session: data.session ?? null, streams: data.streams })
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Analysis failed'
