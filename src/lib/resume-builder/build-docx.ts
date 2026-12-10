@@ -60,14 +60,11 @@ function roleDates(start?: string, end?: string): Paragraph | null {
   })
 }
 
-export async function buildResumeDocx(
-  document: ResumeDocument,
-  targetRole?: string
-): Promise<Buffer> {
-  const children: Paragraph[] = []
+function buildResumeSectionParagraphs(document: ResumeDocument, targetRole?: string): Paragraph[] {
+  const paragraphs: Paragraph[] = []
 
   const name = document.contact.name.trim() || 'Resume'
-  children.push(
+  paragraphs.push(
     new Paragraph({
       text: name,
       heading: HeadingLevel.HEADING_1,
@@ -77,12 +74,12 @@ export async function buildResumeDocx(
 
   const headline = document.headline.trim() || targetRole?.trim() || ''
   if (headline) {
-    children.push(bodyParagraph(headline))
+    paragraphs.push(bodyParagraph(headline))
   }
 
   const contact = contactLine(document)
   if (contact) {
-    children.push(
+    paragraphs.push(
       new Paragraph({
         children: [new TextRun({ text: contact, size: 18, color: '555555' })],
         spacing: { after: 200 },
@@ -91,67 +88,74 @@ export async function buildResumeDocx(
   }
 
   if (document.summary.trim()) {
-    children.push(sectionHeading('Professional summary'))
-    children.push(bodyParagraph(document.summary.trim()))
+    paragraphs.push(sectionHeading('Professional summary'))
+    paragraphs.push(bodyParagraph(document.summary.trim()))
   }
 
   if (document.key_highlights.length) {
-    children.push(sectionHeading('Highlights'))
+    paragraphs.push(sectionHeading('Highlights'))
     for (const item of document.key_highlights) {
-      children.push(bulletParagraph(item))
+      paragraphs.push(bulletParagraph(item))
     }
   }
 
   if (document.skills.length) {
-    children.push(sectionHeading('Core skills'))
-    children.push(bodyParagraph(document.skills.join(' · ')))
+    paragraphs.push(sectionHeading('Core skills'))
+    paragraphs.push(bodyParagraph(document.skills.join(' · ')))
   }
 
   if (document.experience.length) {
-    children.push(sectionHeading('Experience'))
+    paragraphs.push(sectionHeading('Experience'))
     for (const role of document.experience) {
-      children.push(roleHeader(role.title, role.company, role.location))
+      paragraphs.push(roleHeader(role.title, role.company, role.location))
       const dates = roleDates(role.start_date, role.end_date)
-      if (dates) children.push(dates)
+      if (dates) paragraphs.push(dates)
       for (const bullet of role.bullets) {
-        children.push(bulletParagraph(bullet))
+        paragraphs.push(bulletParagraph(bullet))
       }
     }
   }
 
   if (document.education.length) {
-    children.push(sectionHeading('Education'))
+    paragraphs.push(sectionHeading('Education'))
     for (const edu of document.education) {
       const line = `${edu.degree} — ${edu.school}${edu.year ? ` (${edu.year})` : ''}`
-      children.push(
+      paragraphs.push(
         new Paragraph({
           children: [new TextRun({ text: line, bold: true, size: 22 })],
           spacing: { after: 60 },
         })
       )
       if (edu.details?.trim()) {
-        children.push(bodyParagraph(edu.details.trim()))
+        paragraphs.push(bodyParagraph(edu.details.trim()))
       }
     }
   }
 
   if (document.certifications?.length) {
-    children.push(sectionHeading('Certifications'))
+    paragraphs.push(sectionHeading('Certifications'))
     for (const cert of document.certifications) {
-      children.push(bulletParagraph(cert))
+      paragraphs.push(bulletParagraph(cert))
     }
   }
 
   for (const section of document.extra_sections ?? []) {
     if (!section.title.trim() || !section.bullets.length) continue
-    children.push(sectionHeading(section.title))
+    paragraphs.push(sectionHeading(section.title))
     for (const bullet of section.bullets) {
-      children.push(bulletParagraph(bullet))
+      paragraphs.push(bulletParagraph(bullet))
     }
   }
 
+  return paragraphs
+}
+
+export async function buildResumeDocx(
+  document: ResumeDocument,
+  targetRole?: string
+): Promise<Buffer> {
   const doc = new Document({
-    sections: [{ properties: {}, children }],
+    sections: [{ properties: {}, children: buildResumeSectionParagraphs(document, targetRole) }],
   })
 
   return Packer.toBuffer(doc)
