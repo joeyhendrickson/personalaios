@@ -120,6 +120,58 @@ describe('buildModuleSummaryForModule fears-to-action', () => {
   })
 })
 
+describe('buildModuleSummaryForModule revenue-streamer', () => {
+  it('indexes saved revenue mapping, goals, and pursuits for advisor RAG', () => {
+    const sessionId = '11111111-1111-4111-8111-111111111111'
+    const rootId = '22222222-2222-4222-8222-222222222222'
+    const summary = buildModuleSummaryForModule('revenue-streamer', {
+      revenue_streamer_sessions: [
+        {
+          id: sessionId,
+          completed_at: '2026-12-01T00:00:00Z',
+          stream_text:
+            'I could freelance strategy workshops, sell a Notion template pack, and consult for startups on GTM.',
+          goal_revenue_usd: 80000,
+          goal_months: 12,
+        },
+      ],
+      revenue_streamer_streams: [
+        {
+          session_id: sessionId,
+          id: rootId,
+          title: 'Strategy workshops',
+          description: 'Facilitate paid half-day workshops for SMB leaders.',
+          parent_stream_id: null,
+          estimated_monthly_revenue_usd: 6000,
+          value_score: 8,
+          probability: 7,
+          difficulty: 5,
+        },
+        {
+          session_id: sessionId,
+          id: '33333333-3333-4333-8333-333333333333',
+          title: 'Workshop replay course',
+          description: 'Record flagship workshop as async course.',
+          parent_stream_id: rootId,
+          estimated_monthly_revenue_usd: 2500,
+          value_score: 7,
+          probability: 6,
+          difficulty: 6,
+        },
+      ],
+    })
+
+    expect(summary.hasData).toBe(true)
+    expect(summary.subjectiveNotes.some((n) => n.includes('freelance strategy workshops'))).toBe(
+      true
+    )
+    expect(summary.objectiveFacts.some((f) => f.includes('Revenue goal: $80000'))).toBe(true)
+    expect(summary.objectiveFacts.some((f) => f.includes('Strategy workshops'))).toBe(true)
+    expect(summary.objectiveFacts.some((f) => f.includes('Branch opportunity'))).toBe(true)
+    expect(summary.aiSummary).toContain('Revenue Streamer')
+  })
+})
+
 describe('buildModuleSummaryForModule sobriety-tracker', () => {
   it('summarizes sober vs drinking days and influence places', () => {
     const summary = buildModuleSummaryForModule('sobriety-tracker', {

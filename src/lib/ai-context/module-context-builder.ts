@@ -771,27 +771,94 @@ function extractRevenueStreamer(
       String(a.updated_at || a.completed_at || a.created_at || '')
     )
   )
-  const streams = pickRows(data, 'revenue_streamer_streams')
-  summary.recordCount = sessions.length + streams.length
+  const streamRows = pickRows(data, 'revenue_streamer_streams')
+  summary.recordCount = sessions.length + streamRows.length
   if (summary.recordCount === 0) return summary
   summary.hasData = true
 
-  const latest = sessions[0]
-  if (latest) {
-    summary.objectiveFacts.push(
-      `Revenue Streamer: ${streams.length} streams mapped${latest.goal_revenue_usd ? `, goal $${str(latest.goal_revenue_usd)}` : ''}`
-    )
-    if (latest.conclusion) summary.recentHighlights.push(str(latest.conclusion, 180))
+  const savedSessions = sessions.filter((s) => s.completed_at)
+  const catalogSessions = (savedSessions.length > 0 ? savedSessions : sessions).slice(0, 5)
+
+  const streamsBySession = new Map<string, Record<string, unknown>[]>()
+  for (const row of streamRows) {
+    const sessionId = str(row.session_id, 80)
+    if (!sessionId) continue
+    const list = streamsBySession.get(sessionId) ?? []
+    list.push(row)
+    streamsBySession.set(sessionId, list)
   }
 
-  const ranked = [...streams].sort(
-    (a, b) => Number(b.value_score ?? 0) - Number(a.value_score ?? 0)
+  const catalogStreamCount = catalogSessions.reduce(
+    (n, sess) => n + (streamsBySession.get(str(sess.id, 80))?.length ?? 0),
+    0
   )
-  for (const s of ranked.slice(0, 4)) {
-    summary.objectiveFacts.push(
-      `Stream: ${str(s.title, 80)} (value ${str(s.value_score)}/10, prob ${str(s.probability)}/10)`
+  summary.aiSummary = `User explored ${catalogStreamCount} revenue stream(s) across ${catalogSessions.length} Revenue Streamer session(s), including income ideas, goals, and branch opportunities they saved for advisor use.`
+
+  for (const sess of catalogSessions) {
+    const sessionId = str(sess.id, 80)
+    const write = str(sess.stream_text, 650)
+    if (write) {
+      summary.subjectiveNotes.push(
+        sess.completed_at
+          ? `Saved revenue mapping (user's own words): ${write}`
+          : `Revenue mapping draft: ${write}`
+      )
+    }
+
+    if (sess.goal_revenue_usd != null && sess.goal_revenue_usd !== '') {
+      const months = sess.goal_months != null ? `${str(sess.goal_months)} months` : 'open timeline'
+      summary.objectiveFacts.push(
+        `Revenue goal: $${str(sess.goal_revenue_usd)} target over ${months}`
+      )
+    }
+
+    const sessStreams = streamsBySession.get(sessionId) ?? []
+    const roots = sessStreams.filter((s) => !s.parent_stream_id)
+    const rankedRoots = [...roots].sort(
+      (a, b) =>
+        Number(b.value_score ?? 0) * Number(b.probability ?? 0) -
+        Number(a.value_score ?? 0) * Number(a.probability ?? 0)
     )
+
+    for (const stream of rankedRoots.slice(0, 8)) {
+      const streamId = str(stream.id, 80)
+      const monthly = stream.estimated_monthly_revenue_usd
+      const monthlyLabel =
+        monthly != null && monthly !== ''
+          ? `~$${Math.round(Number(monthly)).toLocaleString()}/mo`
+          : 'monthly potential TBD'
+      summary.objectiveFacts.push(
+        `Revenue pursuit: ${str(stream.title, 100)} — ${str(stream.description, 200)} (${monthlyLabel}; value ${str(stream.value_score)}/10, likelihood ${str(stream.probability)}/10, difficulty ${str(stream.difficulty)}/10)`
+      )
+
+      const branches = sessStreams.filter((b) => str(b.parent_stream_id, 80) === streamId)
+      for (const branch of branches.slice(0, 2)) {
+        const branchMonthly = branch.estimated_monthly_revenue_usd
+        const branchMonthlyLabel =
+          branchMonthly != null && branchMonthly !== ''
+            ? `~$${Math.round(Number(branchMonthly)).toLocaleString()}/mo`
+            : 'monthly TBD'
+        summary.objectiveFacts.push(
+          `Branch opportunity from "${str(stream.title, 60)}": ${str(branch.title, 90)} — ${str(branch.description, 160)} (${branchMonthlyLabel})`
+        )
+      }
+    }
+
+    if (sess.conclusion) {
+      summary.recentHighlights.push(str(sess.conclusion, 200))
+    }
+    const roadmap = sess.roadmap as { notes?: string } | null | undefined
+    if (roadmap?.notes) {
+      summary.recentHighlights.push(`Revenue roadmap note: ${str(roadmap.notes, 200)}`)
+    }
+    const detailed = sess.detailed_plan as { executive_summary?: string } | null | undefined
+    if (detailed?.executive_summary) {
+      summary.recentHighlights.push(
+        `Revenue execution plan: ${str(detailed.executive_summary, 220)}`
+      )
+    }
   }
+
   return summary
 }
 

@@ -7,67 +7,61 @@ import type { RsLifeContext, RsStream, RsStreamActionPlan } from './types'
 import { formatContextForPrompt } from './context'
 
 const planSchema = z.object({
-  summary: z.string().max(2500),
+  summary: z.string().max(220),
   steps: z
     .array(
       z.object({
-        title: z.string().max(200),
-        description: z.string().max(1200),
-        effort_days: z.number().min(0).max(365),
+        title: z.string().max(80),
+        description: z.string().max(140),
+        effort_days: z.number().min(0).max(90),
       })
     )
-    .min(3)
-    .max(20),
-  barriers: z.array(z.string().max(400)).max(10),
-  leverage: z.array(z.string().max(400)).max(10),
+    .min(2)
+    .max(4),
+  barriers: z.array(z.string().max(120)).max(2),
+  leverage: z.array(z.string().max(120)).max(2),
 })
+
+export function compactStreamActionPlan(plan: RsStreamActionPlan): RsStreamActionPlan {
+  return {
+    summary: plan.summary.replace(/\s+/g, ' ').trim().slice(0, 200),
+    steps: plan.steps.slice(0, 4).map((step) => ({
+      title: step.title.trim().slice(0, 80),
+      description: step.description.replace(/\s+/g, ' ').trim().slice(0, 120),
+      effort_days: Math.min(90, Math.max(0, step.effort_days)),
+    })),
+    barriers: plan.barriers.map((b) => b.slice(0, 120)).slice(0, 2),
+    leverage: plan.leverage.map((l) => l.slice(0, 120)).slice(0, 2),
+  }
+}
 
 function fallbackPlan(stream: RsStream, ctx: RsLifeContext): RsStreamActionPlan {
   const skillHint = ctx.skills[0] ? ` using your ${ctx.skills[0]} skill` : ''
-  return {
-    summary: `A practical path to launch "${stream.title}"${skillHint}, aligned with what you already named in your revenue stream.`,
+  return compactStreamActionPlan({
+    summary: `Launch "${stream.title}"${skillHint} in small, testable steps.`,
     steps: [
       {
-        title: 'Define the offer',
-        description: `Write a one-page offer for ${stream.title}: who it is for, outcome, price, and delivery format.`,
-        effort_days: 2,
+        title: 'Clarify offer',
+        description: 'One sentence: who, outcome, price.',
+        effort_days: 1,
       },
       {
-        title: 'Validate demand',
-        description:
-          'Talk to 5 people who match the buyer profile. Ask what they would pay and what would make them say yes.',
+        title: 'Test with 3 buyers',
+        description: 'Short conversations; confirm willingness to pay.',
+        effort_days: 3,
+      },
+      {
+        title: 'Deliver once',
+        description: 'One paid or committed delivery; note time and objections.',
         effort_days: 5,
       },
-      {
-        title: 'Minimum viable delivery',
-        description:
-          'Deliver once manually to one paying or committed client to learn fulfillment time and objections.',
-        effort_days: 10,
-      },
-      {
-        title: 'Systemize outreach',
-        description:
-          'Create a repeatable weekly outreach or publishing rhythm tied to channels you already use.',
-        effort_days: 7,
-      },
-      {
-        title: 'Measure and iterate',
-        description:
-          'Track leads, conversions, and hours spent. Double down on the channel with the best revenue per hour.',
-        effort_days: 14,
-      },
     ],
-    barriers: [
-      stream.rationale || 'Time and focus competing with other commitments',
-      stream.difficulty >= 7
-        ? 'Steep learning curve for this stream'
-        : 'Consistency until traction',
-    ],
+    barriers: [stream.difficulty >= 7 ? 'Higher skill ramp' : 'Staying consistent'],
     leverage: [
-      ...ctx.strengths.slice(0, 2).map((s) => `Existing strength: ${s}`),
-      ...(ctx.projects[0] ? [`Related project: ${ctx.projects[0].title}`] : []),
+      ...(ctx.skills[0] ? [`Skill: ${ctx.skills[0]}`] : []),
+      ...(ctx.strengths[0] ? [ctx.strengths[0]] : []),
     ],
-  }
+  })
 }
 
 export async function generateStreamActionPlan(
@@ -78,27 +72,25 @@ export async function generateStreamActionPlan(
   const fallback = fallbackPlan(stream, ctx)
   if (!process.env.OPENAI_API_KEY?.trim()) return fallback
 
-  const prompt = `Create a specific action plan for this revenue stream for THIS user.
+  const prompt = `Create a MINIMAL action plan (not a playbook) for this revenue stream.
+
+Rules:
+- summary: 1 short sentence (max 25 words).
+- steps: 2–4 steps only. title: short verb phrase. description: max 15 words. effort_days: realistic integer.
+- barriers: 0–2 short phrases max.
+- leverage: 0–2 short phrases max (skills/assets they already have).
+No fluff, no sub-bullets, no marketing language.
 
 ${formatContextForPrompt(ctx)}
 
-Original stream-of-consciousness (for context):
+User context excerpt:
 """
-${streamText.slice(0, 12000)}
+${streamText.slice(0, 2500)}
 """
 
-FOCUS STREAM:
-Title: ${stream.title}
-Description: ${stream.description}
-Kind: ${stream.kind}
-Difficulty (for user): ${stream.difficulty}/10
-Probability: ${stream.probability}/10
-Value: ${stream.value_score}/10
-Rationale: ${stream.rationale}
+FOCUS STREAM: ${stream.title} — ${stream.description}
 
-Return JSON only: summary, steps (title, description, effort_days), barriers, leverage (what they already have that helps).
-
-Keep steps ordered and achievable. Reference their actual goals/projects when relevant.`
+Return JSON only.`
 
   try {
     const { text } = await generateText({
@@ -108,7 +100,8 @@ Keep steps ordered and achievable. Reference their actual goals/projects when re
     })
     const jsonStart = text.indexOf('{')
     const jsonEnd = text.lastIndexOf('}')
-    return planSchema.parse(JSON.parse(text.slice(jsonStart, jsonEnd + 1)))
+    const parsed = planSchema.parse(JSON.parse(text.slice(jsonStart, jsonEnd + 1)))
+    return compactStreamActionPlan(parsed)
   } catch {
     return fallback
   }

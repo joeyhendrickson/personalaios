@@ -27,6 +27,8 @@ export const saveSessionSchema = z.object({
   startNew: z.boolean().optional(),
   /** Persist current session (sets completed_at) and open a new draft session. */
   archiveSession: z.boolean().optional(),
+  /** Load a past session back into the editor (clears completed_at). */
+  reopenSession: z.boolean().optional(),
   minutesSpent: z.number().min(0).max(10_000).nullable().optional(),
   status: z.enum(['write', 'streams', 'goals', 'plan', 'complete']).optional(),
   streamText: z.string().max(50000).optional(),

@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,6 +32,7 @@ import {
 } from '@/lib/revenue-streamer/types'
 
 const MODULE_ID = 'revenue-streamer'
+const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 const STEP_META: Record<RsStep, { label: string; title: string; hint: string }> = {
   write: {
@@ -372,27 +374,22 @@ function StreamCard({
 }
 
 function ActionPlanView({ plan }: { plan: RsStreamActionPlan }) {
+  const steps = plan.steps.slice(0, 4)
   return (
-    <div className="space-y-3">
-      <p>{plan.summary}</p>
-      <ol className="list-decimal pl-5 space-y-2">
-        {plan.steps.map((step) => (
-          <li key={step.title}>
-            <strong>{step.title}</strong> ({step.effort_days}d) — {step.description}
-          </li>
-        ))}
-      </ol>
-      {plan.leverage.length > 0 && (
-        <p>
-          <strong>Leverage:</strong> {plan.leverage.join(' · ')}
-        </p>
-      )}
-      {plan.barriers.length > 0 && (
-        <p>
-          <strong>Barriers:</strong> {plan.barriers.join(' · ')}
-        </p>
-      )}
-    </div>
+    <ol className="list-decimal pl-5 space-y-1.5 text-sm text-gray-800">
+      {steps.map((step, index) => (
+        <li key={`${step.title}-${index}`}>
+          <span className="font-medium">{step.title}</span>
+          {step.description.trim() ? (
+            <span className="text-gray-600">
+              {' '}
+              — {step.description.trim().slice(0, 100)}
+              {step.description.length > 100 ? '…' : ''}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -422,7 +419,9 @@ function streamsToPayload(streams: RsStream[]) {
   }))
 }
 
-export default function RevenueStreamerPage() {
+function RevenueStreamerContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const [session, setSession] = useState<RsSession | null>(null)
   const [streams, setStreams] = useState<RsStream[]>([])
   const [history, setHistory] = useState<RsSessionListItem[]>([])
@@ -443,55 +442,111 @@ export default function RevenueStreamerPage() {
   const stepIndex = RS_STEPS.indexOf(step)
   const recommendedId = session?.recommended_stream_id ?? null
 
+  const syncSessionUrl = useCallback(
+    (sessionId: string | null) => {
+      const current = searchParams.get('sessionId')
+      if (sessionId && current === sessionId) return
+      if (!sessionId && !current) return
+      const next = sessionId
+        ? `/modules/revenue-streamer?sessionId=${sessionId}`
+        : '/modules/revenue-streamer'
+      router.replace(next, { scroll: false })
+    },
+    [router, searchParams]
+  )
+
   const applyPayload = useCallback(
     (data: { session: RsSession | null; streams?: RsStream[]; history?: RsSessionListItem[] }) => {
       setSession(data.session)
       setStreams(data.streams ?? [])
       if (data.history) setHistory(data.history)
-      if (data.session?.stream_text) setStreamText(data.session.stream_text)
-      if (data.session?.goal_revenue_usd != null) {
-        setGoalRevenue(String(data.session.goal_revenue_usd))
+      if (data.session) {
+        setStreamText(data.session.stream_text ?? '')
+        setGoalRevenue(
+          data.session.goal_revenue_usd != null ? String(data.session.goal_revenue_usd) : ''
+        )
+        setGoalMonths(data.session.goal_months != null ? String(data.session.goal_months) : '12')
+        setDetailedPlan(data.session.detailed_plan ?? null)
+        setRoadmap(data.session.roadmap ?? null)
+        syncSessionUrl(data.session.id)
       }
-      if (data.session?.goal_months != null) {
-        setGoalMonths(String(data.session.goal_months))
-      }
-      if (data.session?.detailed_plan) setDetailedPlan(data.session.detailed_plan)
-      if (data.session?.roadmap) setRoadmap(data.session.roadmap)
     },
-    []
+    [syncSessionUrl]
+  )
+
+  const openPastSession = useCallback(
+    async (sessionId: string) => {
+      setBusy(true)
+      setError(null)
+      try {
+        const res = await fetch(`/api/modules/${MODULE_ID}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, reopenSession: true }),
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Could not open session')
+        applyPayload(data)
+        setExpandedId(null)
+        setExpandedBranchId(null)
+        startedRef.current = Date.now()
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not open session')
+      } finally {
+        setBusy(false)
+      }
+    },
+    [applyPayload]
   )
 
   const refresh = useCallback(
     async (sessionId?: string) => {
-      const q = sessionId ? `?sessionId=${sessionId}` : ''
-      const res = await fetch(`/api/modules/${MODULE_ID}${q}`)
+      if (sessionId) {
+        await openPastSession(sessionId)
+        return
+      }
+      const res = await fetch(`/api/modules/${MODULE_ID}`)
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Load failed')
       applyPayload(data)
     },
-    [applyPayload]
+    [applyPayload, openPastSession]
+  )
+
+  const initialUrlSessionIdRef = useRef<string | null>(
+    (() => {
+      const fromUrl = searchParams.get('sessionId')
+      return fromUrl && SESSION_ID_RE.test(fromUrl) ? fromUrl : null
+    })()
   )
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const res = await fetch(`/api/modules/${MODULE_ID}`)
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || 'Load failed')
-        if (cancelled) return
-        if (data.session) {
-          applyPayload(data)
-        } else {
-          const created = await fetch(`/api/modules/${MODULE_ID}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ startNew: true }),
-          })
-          const createdData = await created.json()
-          if (!created.ok) throw new Error(createdData.error || 'Failed to start session')
+        const urlSessionId = initialUrlSessionIdRef.current
+        if (urlSessionId) {
           if (cancelled) return
-          applyPayload(createdData)
+          await openPastSession(urlSessionId)
+        } else {
+          const res = await fetch(`/api/modules/${MODULE_ID}`)
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.error || 'Load failed')
+          if (cancelled) return
+          if (data.session) {
+            applyPayload(data)
+          } else {
+            const created = await fetch(`/api/modules/${MODULE_ID}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ startNew: true }),
+            })
+            const createdData = await created.json()
+            if (!created.ok) throw new Error(createdData.error || 'Failed to start session')
+            if (cancelled) return
+            applyPayload(createdData)
+          }
         }
         startedRef.current = Date.now()
       } catch (e) {
@@ -503,7 +558,7 @@ export default function RevenueStreamerPage() {
     return () => {
       cancelled = true
     }
-  }, [applyPayload])
+  }, [applyPayload, openPastSession])
 
   useEffect(() => {
     fetch('/api/modules/access', {
@@ -599,7 +654,13 @@ export default function RevenueStreamerPage() {
       setExpandedBranchId(null)
     }
     const stream = streams.find((s) => s.id === streamId)
-    if (stream?.action_plan) return
+    const plan = stream?.action_plan
+    const planLooksVerbose =
+      Boolean(plan) &&
+      (plan!.steps.length > 4 ||
+        plan!.summary.length > 220 ||
+        plan!.steps.some((s) => s.description.length > 140))
+    if (plan && !planLooksVerbose) return
     setPlanLoadingId(streamId)
     try {
       const res = await fetch(`/api/modules/${MODULE_ID}/stream-plan`, {
@@ -772,14 +833,53 @@ export default function RevenueStreamerPage() {
     }
   }
 
+  const visitedStepIndex = useMemo(() => {
+    let max = RS_STEPS.indexOf(session?.status ?? 'write')
+    if (streams.length > 0) max = Math.max(max, RS_STEPS.indexOf('streams'))
+    if (
+      session?.roadmap ||
+      session?.goal_revenue_usd != null ||
+      goalRevenue.trim() ||
+      streams.some((s) => s.selected)
+    ) {
+      max = Math.max(max, RS_STEPS.indexOf('goals'))
+    }
+    if (detailedPlan || session?.detailed_plan) {
+      max = Math.max(max, RS_STEPS.indexOf('plan'))
+    }
+    if (session?.plan_committed_at || session?.status === 'complete') {
+      max = Math.max(max, RS_STEPS.indexOf('complete'))
+    }
+    return max
+  }, [session, streams, goalRevenue, detailedPlan])
+
   const goToStep = async (next: RsStep) => {
-    if (!session) return
-    await fetch(`/api/modules/${MODULE_ID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: session.id, status: next }),
-    })
-    setSession({ ...session, status: next })
+    if (!session || next === step) return
+    setBusy(true)
+    setError(null)
+    try {
+      const rev = goalRevenue.trim() ? Number(goalRevenue.replace(/,/g, '')) : null
+      const months = goalMonths.trim() ? Number(goalMonths) : null
+      const res = await fetch(`/api/modules/${MODULE_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: session.id,
+          status: next,
+          streamText: streamText.trim(),
+          goalRevenueUsd: rev,
+          goalMonths: months,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not change step')
+      setSession(data.session)
+      if (data.session?.stream_text != null) setStreamText(data.session.stream_text)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not change step')
+    } finally {
+      setBusy(false)
+    }
   }
 
   const streamTree = useMemo(() => {
@@ -862,16 +962,32 @@ export default function RevenueStreamerPage() {
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-2 mb-6">
-          {RS_STEPS.map((s, i) => (
-            <span
-              key={s}
-              className={`text-xs px-3 py-1 rounded-full ${i <= stepIndex ? 'bg-sky-100 text-sky-800' : 'bg-gray-100 text-gray-500'}`}
-            >
-              {STEP_META[s].label}
-            </span>
-          ))}
-        </div>
+        <nav className="flex flex-wrap gap-2 mb-6" aria-label="Revenue Streamer steps">
+          {RS_STEPS.map((s, i) => {
+            const isActive = s === step
+            const isVisited = i <= visitedStepIndex
+            const canOpen = Boolean(session) && (s === 'write' || isVisited)
+            return (
+              <button
+                key={s}
+                type="button"
+                disabled={!canOpen || busy}
+                onClick={() => void goToStep(s)}
+                aria-current={isActive ? 'step' : undefined}
+                title={!isVisited ? 'Complete earlier steps to unlock' : STEP_META[s].title}
+                className={`text-xs px-3 py-1.5 rounded-full font-medium transition-colors disabled:cursor-not-allowed ${
+                  isActive
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : canOpen
+                      ? 'bg-sky-100 text-sky-800 hover:bg-sky-200'
+                      : 'bg-gray-100 text-gray-400'
+                }`}
+              >
+                {STEP_META[s].label}
+              </button>
+            )
+          })}
+        </nav>
 
         {error && <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-800 text-sm">{error}</div>}
 
@@ -1080,8 +1196,11 @@ export default function RevenueStreamerPage() {
               <li key={h.id}>
                 <button
                   type="button"
-                  className="text-left w-full hover:bg-gray-50 rounded p-2"
-                  onClick={() => refresh(h.id).catch((e) => setError(String(e)))}
+                  disabled={busy}
+                  className={`text-left w-full rounded p-2 disabled:opacity-60 ${
+                    session?.id === h.id ? 'bg-sky-50 ring-1 ring-sky-200' : 'hover:bg-gray-50'
+                  }`}
+                  onClick={() => void openPastSession(h.id)}
                 >
                   <span className="font-medium">{formatSessionDate(h.updated_at)}</span>
                   <span className="text-gray-500">
@@ -1121,5 +1240,19 @@ function MotionPlan({ plan, streams }: { plan: RsDetailedPlan; streams: RsStream
         })}
       </ul>
     </div>
+  )
+}
+
+export default function RevenueStreamerPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-sky-600" />
+        </div>
+      }
+    >
+      <RevenueStreamerContent />
+    </Suspense>
   )
 }

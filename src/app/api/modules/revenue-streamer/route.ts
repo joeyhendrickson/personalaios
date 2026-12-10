@@ -11,6 +11,7 @@ import {
   RS_MIGRATION_HINT,
   updateSessionFields,
 } from '@/lib/revenue-streamer/persist'
+import { scheduleRevenueStreamerRagSync } from '@/lib/revenue-streamer/schedule-rag-sync'
 import { saveSessionSchema } from '@/lib/revenue-streamer/validate'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -69,6 +70,28 @@ export async function POST(request: Request) {
   try {
     const body = saveSessionSchema.parse(await request.json())
 
+    if (body.reopenSession) {
+      if (!body.sessionId) {
+        return NextResponse.json({ error: 'sessionId required to reopen' }, { status: 400 })
+      }
+      const sessionId = body.sessionId
+      await updateSessionFields(supabase, user.id, sessionId, { completed_at: null })
+      const exercise = await loadExercise(supabase, user.id, sessionId)
+      if (!exercise) {
+        return NextResponse.json({ error: 'Session not found' }, { status: 404 })
+      }
+      const [history, lifeContext] = await Promise.all([
+        loadSessionList(supabase, user.id),
+        collectRevenueStreamerContext(supabase, user.id),
+      ])
+      return NextResponse.json({
+        session: exercise.session,
+        streams: exercise.streams,
+        history,
+        lifeContext,
+      })
+    }
+
     if (body.archiveSession) {
       if (!body.sessionId) {
         return NextResponse.json({ error: 'sessionId required to save' }, { status: 400 })
@@ -99,6 +122,7 @@ export async function POST(request: Request) {
         loadSessionList(supabase, user.id),
         collectRevenueStreamerContext(supabase, user.id),
       ])
+      scheduleRevenueStreamerRagSync(user.id)
       return NextResponse.json({
         session,
         streams: [],
