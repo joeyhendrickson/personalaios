@@ -439,7 +439,10 @@ export default function RevenueStreamerPage() {
               : `Analysis failed (${res.status})`)
         )
       }
-      applyPayload({ session: data.session ?? null, streams: data.streams })
+      if (!data.session) {
+        throw new Error('Analysis returned no session data.')
+      }
+      applyPayload({ session: data.session, streams: data.streams })
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Analysis failed'
