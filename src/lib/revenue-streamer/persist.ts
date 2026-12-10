@@ -17,7 +17,12 @@ export const RS_MIGRATION_HINT =
 
 export function isMissingRsTable(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
-  return /revenue_streamer|does not exist|schema cache/i.test(message)
+  if (/violates foreign key constraint/i.test(message)) return false
+  return (
+    /relation ["']?revenue_streamer_/i.test(message) ||
+    /Could not find the table ['"]public\.revenue_streamer_/i.test(message) ||
+    /schema cache.*revenue_streamer_/i.test(message)
+  )
 }
 
 type StreamInput = z.infer<typeof streamInputSchema>

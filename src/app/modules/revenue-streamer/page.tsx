@@ -426,12 +426,22 @@ export default function RevenueStreamerPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: active.id, streamText: text }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            (res.status === 409
+              ? 'Revenue Streamer database setup is incomplete. Apply migration 107_revenue_streamer.sql in Supabase.'
+              : `Analysis failed (${res.status})`)
+        )
+      }
       setSession(data.session)
       setStreams(data.streams)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Analysis failed')
+      const message = e instanceof Error ? e.message : 'Analysis failed'
+      setError(message)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     } finally {
       setBusy(false)
     }

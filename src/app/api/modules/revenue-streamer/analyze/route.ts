@@ -61,14 +61,14 @@ export async function POST(request: Request) {
     const recommendedId =
       titleToId.get(recommendedTitle.toLowerCase().trim()) ?? inputs[0]?.id ?? null
 
+    const streams = await replaceStreams(supabase, user.id, body.sessionId, inputs)
+
     await updateSessionFields(supabase, user.id, body.sessionId, {
       stream_text: body.streamText,
       status: 'streams',
       recommended_stream_id: recommendedId,
       context_snapshot: ctx as unknown as Record<string, unknown>,
     })
-
-    const streams = await replaceStreams(supabase, user.id, body.sessionId, inputs)
     const exercise = await loadExercise(supabase, user.id, body.sessionId)
 
     return NextResponse.json({
