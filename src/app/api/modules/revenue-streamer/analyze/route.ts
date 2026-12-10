@@ -25,7 +25,10 @@ export async function POST(request: Request) {
   try {
     const body = analyzeSchema.parse(await request.json())
     const ctx = await collectRevenueStreamerContext(supabase, user.id)
-    const { streams: drafts, recommendedTitle } = await analyzeRevenueStream(body.streamText, ctx)
+    const { streams: drafts, recommendedTitle } = await analyzeRevenueStream(body.streamText, ctx, {
+      userId: user.id,
+      route: '/api/modules/revenue-streamer/analyze',
+    })
 
     const titleToId = new Map<string, string>()
     const streamInputs = drafts.map((d, i) => {

@@ -14,12 +14,18 @@
  * `createOpenAIClient` and `defaultOpenaiModel` strip or rewrite those fields.
  */
 export const OPENAI_DEFAULT_CHAT_MODEL_ID = 'gpt-6.1-sol' as const
+/** Revenue Streamer extract / verify / branch pipeline — override with REVENUE_STREAMER_MODEL. */
+export const REVENUE_STREAMER_ANALYZE_MODEL_ID = 'gpt-6.2-sol' as const
 export const OPENAI_FALLBACK_CHAT_MODEL_ID = OPENAI_DEFAULT_CHAT_MODEL_ID
 export const OPENAI_REALTIME_MODEL_ID = 'gpt-realtime-2.1' as const
 export const OPENAI_IMAGE_MODEL_ID = 'gpt-image-2.5-sunburst' as const
 
 export function resolveOpenAIModelId(): string {
   return process.env.OPENAI_MODEL?.trim() || OPENAI_DEFAULT_CHAT_MODEL_ID
+}
+
+export function resolveRevenueStreamerAnalyzeModelId(): string {
+  return process.env.REVENUE_STREAMER_MODEL?.trim() || REVENUE_STREAMER_ANALYZE_MODEL_ID
 }
 
 export function resolveOpenAIFallbackModelId(): string {

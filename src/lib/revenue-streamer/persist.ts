@@ -139,6 +139,7 @@ export async function loadLatestSession(
     .from('revenue_streamer_sessions')
     .select('id, status, started_at, completed_at, updated_at, minutes_spent, stream_text')
     .eq('user_id', userId)
+    .is('completed_at', null)
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle()

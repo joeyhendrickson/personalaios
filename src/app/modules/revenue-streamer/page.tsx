@@ -6,14 +6,18 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Coins,
   Download,
   History,
   Loader2,
   Plus,
+  Save,
   Sparkles,
   Target,
   TrendingUp,
+  X,
 } from 'lucide-react'
 import {
   RS_STEPS,
@@ -158,22 +162,121 @@ function GanttChart({ streams, roadmap }: { streams: RsStream[]; roadmap: RsRoad
   )
 }
 
-function StreamCard({
-  stream,
-  recommended,
+function BranchStreamRow({
+  branch,
   expanded,
   loadingPlan,
+  onToggle,
+  onToggleSelect,
+  onTogglePlan,
+  onRemove,
+}: {
+  branch: RsStream
+  expanded: boolean
+  loadingPlan: boolean
+  onToggle: () => void
+  onToggleSelect: () => void
+  onTogglePlan: () => void
+  onRemove: () => void
+}) {
+  return (
+    <div className="rounded-lg border border-violet-200 bg-violet-50/40 p-3 space-y-2">
+      <div className="flex items-start gap-1">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex-1 flex items-start gap-2 text-left min-w-0"
+        >
+          {expanded ? (
+            <ChevronDown className="h-4 w-4 mt-0.5 text-violet-700 shrink-0" />
+          ) : (
+            <ChevronRight className="h-4 w-4 mt-0.5 text-violet-700 shrink-0" />
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-sm text-gray-900">{branch.title}</p>
+            <p className="text-xs text-gray-600 mt-0.5 line-clamp-2">
+              {expanded ? branch.description : 'Click to expand branch opportunity'}
+            </p>
+          </div>
+          <div className="flex gap-1 shrink-0">
+            <RadialMetric label="Value" value={branch.value_score} tone="emerald" />
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-white/80 shrink-0"
+          aria-label={`Remove ${branch.title}`}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      {expanded && (
+        <>
+          <p className="text-xs text-gray-500 pl-6">{branch.rationale}</p>
+          <div className="flex flex-wrap gap-2 pl-6 text-xs text-gray-600">
+            <span>Likely {branch.probability}/10</span>
+            <span>Difficulty {branch.difficulty}/10</span>
+            <span>{formatMoney(branch.estimated_monthly_revenue_usd)}/mo</span>
+          </div>
+          <div className="flex flex-wrap gap-3 items-center pl-6 pt-1">
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={branch.selected} onChange={onToggleSelect} />
+              On roadmap
+            </label>
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={branch.included_in_plan} onChange={onTogglePlan} />
+              In plan
+            </label>
+          </div>
+          {loadingPlan && (
+            <p className="flex items-center gap-2 text-xs text-gray-500 pl-6">
+              <Loader2 className="h-3 w-3 animate-spin" /> Building action plan…
+            </p>
+          )}
+          {!loadingPlan && branch.action_plan && (
+            <div className="border-t border-violet-200 pt-2 pl-6 text-sm">
+              <ActionPlanView plan={branch.action_plan} />
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function StreamCard({
+  stream,
+  branches,
+  recommended,
+  expanded,
+  expandedBranchId,
+  loadingPlan,
+  branchLoadingId,
   onToggleSelect,
   onTogglePlan,
   onExpand,
+  onToggleBranch,
+  onBranchToggleSelect,
+  onBranchTogglePlan,
+  onRemove,
+  onRemoveBranch,
 }: {
   stream: RsStream
+  branches: RsStream[]
   recommended: boolean
   expanded: boolean
+  expandedBranchId: string | null
   loadingPlan: boolean
+  branchLoadingId: string | null
   onToggleSelect: () => void
   onTogglePlan: () => void
   onExpand: () => void
+  onToggleBranch: (branchId: string) => void
+  onBranchToggleSelect: (branchId: string) => void
+  onBranchTogglePlan: (branchId: string) => void
+  onRemove: () => void
+  onRemoveBranch: (branchId: string) => void
 }) {
   return (
     <div
@@ -182,7 +285,15 @@ function StreamCard({
       <div className="flex flex-wrap items-start gap-3 justify-between">
         <div className="flex-1 min-w-[200px]">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold text-gray-900">{stream.title}</h3>
+            <h3 className="font-semibold text-gray-900 flex-1 min-w-0">{stream.title}</h3>
+            <button
+              type="button"
+              onClick={onRemove}
+              className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 shrink-0"
+              aria-label={`Remove ${stream.title}`}
+            >
+              <X className="h-4 w-4" />
+            </button>
             {recommended && (
               <span className="text-xs px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-medium">
                 Top pick
@@ -225,6 +336,27 @@ function StreamCard({
           {expanded ? 'Hide action plan' : 'Analyze how to do this'}
         </button>
       </div>
+      {branches.length > 0 && (
+        <div className="border-t pt-3 space-y-2">
+          <p className="text-xs font-semibold text-violet-800 uppercase tracking-wide">
+            Branch opportunities ({branches.length})
+          </p>
+          <div className="space-y-2 pl-2 border-l-2 border-violet-200">
+            {branches.map((branch) => (
+              <BranchStreamRow
+                key={branch.id}
+                branch={branch}
+                expanded={expandedBranchId === branch.id}
+                loadingPlan={branchLoadingId === branch.id}
+                onToggle={() => onToggleBranch(branch.id)}
+                onToggleSelect={() => onBranchToggleSelect(branch.id)}
+                onTogglePlan={() => onBranchTogglePlan(branch.id)}
+                onRemove={() => onRemoveBranch(branch.id)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
       {expanded && (
         <div className="border-t pt-3 text-sm">
           {loadingPlan && (
@@ -270,6 +402,26 @@ function formatSessionDate(iso: string): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+function streamsToPayload(streams: RsStream[]) {
+  return streams.map((s) => ({
+    id: s.id,
+    title: s.title,
+    description: s.description,
+    kind: s.kind,
+    source: s.source,
+    parent_stream_id: s.parent_stream_id,
+    difficulty: s.difficulty,
+    probability: s.probability,
+    value_score: s.value_score,
+    estimated_months: s.estimated_months,
+    estimated_monthly_revenue_usd: s.estimated_monthly_revenue_usd,
+    rationale: s.rationale,
+    selected: s.selected,
+    included_in_plan: s.included_in_plan,
+    sort_order: s.sort_order,
+  }))
+}
+
 export default function RevenueStreamerPage() {
   const [session, setSession] = useState<RsSession | null>(null)
   const [streams, setStreams] = useState<RsStream[]>([])
@@ -281,6 +433,7 @@ export default function RevenueStreamerPage() {
   const [goalRevenue, setGoalRevenue] = useState('')
   const [goalMonths, setGoalMonths] = useState('12')
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [expandedBranchId, setExpandedBranchId] = useState<string | null>(null)
   const [planLoadingId, setPlanLoadingId] = useState<string | null>(null)
   const [detailedPlan, setDetailedPlan] = useState<RsDetailedPlan | null>(null)
   const [roadmap, setRoadmap] = useState<RsRoadmap | null>(null)
@@ -368,23 +521,7 @@ export default function RevenueStreamerPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionId: session.id,
-        streams: next.map((s) => ({
-          id: s.id,
-          title: s.title,
-          description: s.description,
-          kind: s.kind,
-          source: s.source,
-          parent_stream_id: s.parent_stream_id,
-          difficulty: s.difficulty,
-          probability: s.probability,
-          value_score: s.value_score,
-          estimated_months: s.estimated_months,
-          estimated_monthly_revenue_usd: s.estimated_monthly_revenue_usd,
-          rationale: s.rationale,
-          selected: s.selected,
-          included_in_plan: s.included_in_plan,
-          sort_order: s.sort_order,
-        })),
+        streams: streamsToPayload(next),
       }),
     })
     const data = await res.json()
@@ -453,9 +590,14 @@ export default function RevenueStreamerPage() {
     }
   }
 
-  const loadStreamPlan = async (streamId: string) => {
+  const loadStreamPlan = async (streamId: string, opts?: { branch?: boolean }) => {
     if (!session) return
-    setExpandedId(streamId)
+    if (opts?.branch) {
+      setExpandedBranchId(streamId)
+    } else {
+      setExpandedId(streamId)
+      setExpandedBranchId(null)
+    }
     const stream = streams.find((s) => s.id === streamId)
     if (stream?.action_plan) return
     setPlanLoadingId(streamId)
@@ -560,6 +702,57 @@ export default function RevenueStreamerPage() {
     window.open(`/api/modules/${MODULE_ID}/download?sessionId=${session.id}`, '_blank')
   }
 
+  const resetWorkspace = () => {
+    setStreamText('')
+    setGoalRevenue('')
+    setGoalMonths('12')
+    setDetailedPlan(null)
+    setRoadmap(null)
+    setExpandedId(null)
+    setExpandedBranchId(null)
+    startedRef.current = Date.now()
+  }
+
+  const saveToHistory = async () => {
+    if (!session) return
+    const text = streamText.trim()
+    if (text.length < 10 && streams.length === 0) {
+      setError('Add a revenue write-up or analyze streams before saving to past sessions.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const rev = goalRevenue.trim() ? Number(goalRevenue.replace(/,/g, '')) : null
+      const months = goalMonths.trim() ? Number(goalMonths) : null
+      const minutesSpent = startedRef.current
+        ? Math.max(1, Math.round((Date.now() - startedRef.current) / 60_000))
+        : null
+      const res = await fetch(`/api/modules/${MODULE_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: session.id,
+          archiveSession: true,
+          streamText: text,
+          status: step,
+          goalRevenueUsd: rev,
+          goalMonths: months,
+          minutesSpent,
+          streams: streams.length > 0 ? streamsToPayload(streams) : undefined,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Save failed')
+      applyPayload(data)
+      resetWorkspace()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Save failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const startNew = async () => {
     setBusy(true)
     try {
@@ -570,13 +763,8 @@ export default function RevenueStreamerPage() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      setSession(data.session)
-      setStreams([])
-      setStreamText('')
-      setDetailedPlan(null)
-      setRoadmap(null)
-      setExpandedId(null)
-      startedRef.current = Date.now()
+      applyPayload(data)
+      resetWorkspace()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start session')
     } finally {
@@ -594,11 +782,52 @@ export default function RevenueStreamerPage() {
     setSession({ ...session, status: next })
   }
 
-  const sortedStreams = useMemo(
-    () =>
-      [...streams].sort((a, b) => b.value_score - a.value_score || b.probability - a.probability),
-    [streams]
-  )
+  const streamTree = useMemo(() => {
+    const children = new Map<string, RsStream[]>()
+    const roots: RsStream[] = []
+    for (const stream of streams) {
+      if (stream.parent_stream_id) {
+        const list = children.get(stream.parent_stream_id) ?? []
+        list.push(stream)
+        children.set(stream.parent_stream_id, list)
+      } else {
+        roots.push(stream)
+      }
+    }
+    const score = (s: RsStream) => s.value_score * s.probability - s.difficulty * 0.55
+    roots.sort((a, b) => score(b) - score(a))
+    for (const [parentId, list] of children) {
+      children.set(
+        parentId,
+        [...list].sort((a, b) => score(b) - score(a))
+      )
+    }
+    return { roots, children }
+  }, [streams])
+
+  const patchStream = (streamId: string, patch: Partial<RsStream>) => {
+    const next = streams.map((s) => (s.id === streamId ? { ...s, ...patch } : s))
+    saveStreams(next).catch((e) => setError(String(e)))
+  }
+
+  const removeStream = (streamId: string) => {
+    const removeIds = new Set<string>([streamId])
+    for (const s of streams) {
+      if (s.parent_stream_id === streamId) removeIds.add(s.id)
+    }
+    const next = streams.filter((s) => !removeIds.has(s.id))
+    if (expandedId && removeIds.has(expandedId)) setExpandedId(null)
+    if (expandedBranchId && removeIds.has(expandedBranchId)) setExpandedBranchId(null)
+    saveStreams(next).catch((e) => setError(String(e)))
+  }
+
+  const toggleBranch = (branchId: string) => {
+    if (expandedBranchId === branchId) {
+      setExpandedBranchId(null)
+      return
+    }
+    void loadStreamPlan(branchId, { branch: true })
+  }
 
   if (loading) {
     return (
@@ -616,12 +845,21 @@ export default function RevenueStreamerPage() {
             <ArrowLeft className="h-5 w-5" />
           </Link>
           <Coins className="h-8 w-8 text-amber-500" />
-          <div>
+          <div className="flex-1">
             <h1 className="text-2xl font-bold text-gray-900">Revenue Streamer</h1>
             <p className="text-sm text-gray-600">
               Map income streams, rank upside, and ship a roadmap to your dashboard.
             </p>
           </div>
+          <button
+            type="button"
+            disabled={busy || !session}
+            onClick={() => void saveToHistory()}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            Save
+          </button>
         </div>
 
         <div className="flex flex-wrap gap-2 mb-6">
@@ -667,28 +905,39 @@ export default function RevenueStreamerPage() {
 
           {step === 'streams' && (
             <div className="mt-4 space-y-4">
-              {sortedStreams.map((stream) => (
+              <p className="text-xs text-gray-500">
+                Extracted with <span className="font-medium">gpt-6.2-sol</span> (table → verify →
+                branch expansion). Value, likelihood, and difficulty use your profile + revenue
+                estimates.
+              </p>
+              {streamTree.roots.map((stream) => (
                 <StreamCard
                   key={stream.id}
                   stream={stream}
+                  branches={streamTree.children.get(stream.id) ?? []}
                   recommended={stream.id === recommendedId}
                   expanded={expandedId === stream.id}
+                  expandedBranchId={expandedBranchId}
                   loadingPlan={planLoadingId === stream.id}
-                  onToggleSelect={() => {
-                    const next = streams.map((s) =>
-                      s.id === stream.id ? { ...s, selected: !s.selected } : s
-                    )
-                    saveStreams(next).catch((e) => setError(String(e)))
-                  }}
-                  onTogglePlan={() => {
-                    const next = streams.map((s) =>
-                      s.id === stream.id ? { ...s, included_in_plan: !s.included_in_plan } : s
-                    )
-                    saveStreams(next).catch((e) => setError(String(e)))
-                  }}
+                  branchLoadingId={planLoadingId}
+                  onToggleSelect={() => patchStream(stream.id, { selected: !stream.selected })}
+                  onTogglePlan={() =>
+                    patchStream(stream.id, { included_in_plan: !stream.included_in_plan })
+                  }
                   onExpand={() =>
                     expandedId === stream.id ? setExpandedId(null) : void loadStreamPlan(stream.id)
                   }
+                  onToggleBranch={toggleBranch}
+                  onBranchToggleSelect={(branchId) => {
+                    const b = streams.find((s) => s.id === branchId)
+                    if (b) patchStream(branchId, { selected: !b.selected })
+                  }}
+                  onBranchTogglePlan={(branchId) => {
+                    const b = streams.find((s) => s.id === branchId)
+                    if (b) patchStream(branchId, { included_in_plan: !b.included_in_plan })
+                  }}
+                  onRemove={() => removeStream(stream.id)}
+                  onRemoveBranch={(branchId) => removeStream(branchId)}
                 />
               ))}
               <button
@@ -808,13 +1057,23 @@ export default function RevenueStreamerPage() {
             <h3 className="font-medium flex items-center gap-2">
               <History className="h-4 w-4" /> Past sessions
             </h3>
-            <button
-              type="button"
-              onClick={startNew}
-              className="text-sm inline-flex items-center gap-1 text-sky-700"
-            >
-              <Plus className="h-4 w-4" /> New
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void saveToHistory()}
+                className="text-sm inline-flex items-center gap-1 text-gray-700 hover:text-gray-900 disabled:opacity-50"
+              >
+                <Save className="h-4 w-4" /> Save
+              </button>
+              <button
+                type="button"
+                onClick={startNew}
+                className="text-sm inline-flex items-center gap-1 text-sky-700"
+              >
+                <Plus className="h-4 w-4" /> New
+              </button>
+            </div>
           </div>
           <ul className="space-y-2 text-sm">
             {history.map((h) => (
@@ -828,6 +1087,8 @@ export default function RevenueStreamerPage() {
                   <span className="text-gray-500">
                     {' '}
                     · {h.streams_count} streams · {h.status}
+                    {h.completed_at ? ' · Saved' : ''}
+                    {session?.id === h.id ? ' · Current' : ''}
                   </span>
                   <p className="text-gray-600 truncate">{h.preview}</p>
                 </button>

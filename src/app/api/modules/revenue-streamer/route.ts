@@ -68,6 +68,46 @@ export async function POST(request: Request) {
 
   try {
     const body = saveSessionSchema.parse(await request.json())
+
+    if (body.archiveSession) {
+      if (!body.sessionId) {
+        return NextResponse.json({ error: 'sessionId required to save' }, { status: 400 })
+      }
+      const archiveId = body.sessionId
+      const archivePatch: Parameters<typeof updateSessionFields>[3] = {
+        completed_at: new Date().toISOString(),
+      }
+      if (body.streamText !== undefined) archivePatch.stream_text = body.streamText
+      if (body.status) archivePatch.status = body.status
+      if (body.goalRevenueUsd !== undefined) archivePatch.goal_revenue_usd = body.goalRevenueUsd
+      if (body.goalMonths !== undefined) archivePatch.goal_months = body.goalMonths
+      if (body.minutesSpent !== undefined) archivePatch.minutes_spent = body.minutesSpent
+
+      const archived =
+        Object.keys(archivePatch).length > 0
+          ? await updateSessionFields(supabase, user.id, archiveId, archivePatch)
+          : (await loadExercise(supabase, user.id, archiveId))?.session
+      if (!archived) {
+        return NextResponse.json({ error: 'Session not found' }, { status: 404 })
+      }
+      if (body.streams) {
+        await replaceStreams(supabase, user.id, archiveId, body.streams)
+      }
+
+      const session = await createSession(supabase, user.id)
+      const [history, lifeContext] = await Promise.all([
+        loadSessionList(supabase, user.id),
+        collectRevenueStreamerContext(supabase, user.id),
+      ])
+      return NextResponse.json({
+        session,
+        streams: [],
+        history,
+        lifeContext,
+        archivedSessionId: archiveId,
+      })
+    }
+
     let sessionId = body.sessionId
 
     if (body.startNew || !sessionId) {
@@ -111,13 +151,32 @@ export async function POST(request: Request) {
       streams = await replaceStreams(supabase, user.id, sessionId, body.streams)
     }
 
+    let sessionOut = (await loadExercise(supabase, user.id, sessionId))?.session ?? session
+    if (body.streams && sessionOut?.recommended_stream_id) {
+      const recommendedStillPresent = streams.some(
+        (s) => s.id === sessionOut!.recommended_stream_id
+      )
+      if (!recommendedStillPresent) {
+        const roots = streams.filter((s) => !s.parent_stream_id)
+        const nextRecommended = [...roots].sort(
+          (a, b) =>
+            b.value_score * b.probability -
+            b.difficulty * 0.55 -
+            (a.value_score * a.probability - a.difficulty * 0.55)
+        )[0]
+        sessionOut = await updateSessionFields(supabase, user.id, sessionId, {
+          recommended_stream_id: nextRecommended?.id ?? null,
+        })
+      }
+    }
+
     const [history, lifeContext] = await Promise.all([
       loadSessionList(supabase, user.id),
       collectRevenueStreamerContext(supabase, user.id),
     ])
 
     return NextResponse.json({
-      session: (await loadExercise(supabase, user.id, sessionId))?.session ?? session,
+      session: sessionOut,
       streams,
       history,
       lifeContext,
