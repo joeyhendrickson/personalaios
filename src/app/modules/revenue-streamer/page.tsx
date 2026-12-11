@@ -51,7 +51,9 @@ const EMPTY_LIFE_CONTEXT: RsLifeContext = {
   profile_snippet: '',
 }
 
-type StreamEditablePatch = Pick<RsStream, 'title' | 'description' | 'estimated_monthly_revenue_usd'>
+type StreamEditablePatch = Partial<
+  Pick<RsStream, 'title' | 'description' | 'estimated_monthly_revenue_usd'>
+>
 
 function monthlyInputValue(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return ''
