@@ -8,6 +8,7 @@ import { resolveRevenueStreamerAnalyzeModelId } from '@/lib/ai/openai-model-id'
 import type { RsLifeContext, RsStreamKind, RsStreamSource } from './types'
 import { formatContextForPrompt } from './context'
 import { computeStreamScores, rankCompositeScore } from './scoring'
+import { inferMaxMonthlyRevenueUsd, reconcileMonthlyRevenueUsd } from './revenue-estimate'
 
 const extractTableSchema = z.object({
   rows: z
@@ -101,7 +102,9 @@ export function buildFallbackAnalysis(
     .slice(0, 10)
 
   const base: AnalyzeStreamDraft[] = chunks.map((chunk) => {
-    const monthly = /(\$?\s*\d{1,3}(?:,\d{3})+|\$?\s*\d{2,5})/.test(chunk) ? 2500 : 1500
+    const monthly =
+      inferMaxMonthlyRevenueUsd(chunk) ??
+      (/(\$?\s*\d{1,3}(?:,\d{3})+|\$?\s*\d{2,5})/.test(chunk) ? 2500 : 1500)
     const kind: RsStreamKind = /product|course|ebook|app|template|saas/i.test(chunk)
       ? 'product'
       : 'service'
@@ -219,18 +222,26 @@ async function runAnalyzeStep<S extends z.ZodType>(
 function draftsFromVerified(
   verifiedRows: z.infer<typeof verifyTableSchema>['rows'],
   branches: z.infer<typeof branchExpansionSchema>['expansions'],
-  ctx: RsLifeContext
+  ctx: RsLifeContext,
+  userWriteUp?: string
 ): AnalyzeStreamDraft[] {
   const kept = verifiedRows.filter((r) => r.kept && r.match_quality !== 'unsupported')
 
   const userStreams: AnalyzeStreamDraft[] = kept.map((row) => {
+    const monthly = reconcileMonthlyRevenueUsd(
+      row.monthly_income_usd,
+      userWriteUp ?? '',
+      row.title,
+      row.description,
+      row.evidence
+    )
     const scores = computeStreamScores(
       {
         title: row.title,
         description: row.description,
         kind: row.kind,
         source: 'user',
-        estimated_monthly_revenue_usd: row.monthly_income_usd,
+        estimated_monthly_revenue_usd: monthly,
         estimated_months: row.time_to_revenue_months,
       },
       ctx
@@ -245,7 +256,7 @@ function draftsFromVerified(
       probability: scores.probability,
       value_score: scores.value_score,
       estimated_months: scores.estimated_months,
-      estimated_monthly_revenue_usd: row.monthly_income_usd,
+      estimated_monthly_revenue_usd: monthly,
       rationale: `${scores.rationale} Verified: ${row.verification_note}`,
     }
   })
@@ -307,7 +318,7 @@ Rules:
 - Each row is ONE distinct way they could make money (not a duplicate).
 - description: a clear factual statement of the opportunity (who pays, for what).
 - evidence: a short phrase copied or tightly paraphrased from their text that proves they mentioned it.
-- monthly_income_usd: realistic monthly potential in USD for them (not fantasy).
+- monthly_income_usd: TOTAL realistic monthly revenue in USD at the capacity they describe — if they give a per-user/per-seat price AND a max customers/users/subscribers, multiply (e.g. $400/mo × 20 users = 8000). Never store per-seat price as total monthly unless only one seat.
 - Do NOT invent streams they did not imply. Split compound sentences into separate rows when needed.
 - kind: product | service | existing (already have asset/income they named).`,
       `${contextBlock}\n\nUSER WRITE-UP:\n"""\n${trimmed}\n"""`,
@@ -323,6 +334,7 @@ For each candidate row:
 - kept=false if the stream is invented or not supported by the write-up.
 - match_quality=unsupported if evidence cannot be tied to the write-up.
 - Adjust description/monthly_income_usd/time_to_revenue_months only to better match what they wrote.
+- monthly_income_usd must equal total monthly revenue at max capacity when both unit price and max users/customers appear in the write-up (multiply).
 - verification_note: one sentence on how it matches (or why rejected).`,
       `${contextBlock}\n\nUSER WRITE-UP:\n"""\n${trimmed}\n"""\n\nEXTRACTION TABLE:\n${JSON.stringify(table.rows, null, 2)}`,
       logCtx,
@@ -350,7 +362,7 @@ Rules:
       'expand_revenue_branches'
     )
 
-    const streams = draftsFromVerified(keptRows, expansions.expansions, ctx)
+    const streams = draftsFromVerified(keptRows, expansions.expansions, ctx, trimmed)
     if (streams.length === 0) return fallback
 
     const userRoots = streams.filter((s) => s.source === 'user')

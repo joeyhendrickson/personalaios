@@ -67,6 +67,80 @@ function formatMoney(n: number | null | undefined): string {
   return `$${Math.round(n).toLocaleString()}`
 }
 
+function streamMonthlyUsd(s: RsStream): number {
+  const n = s.estimated_monthly_revenue_usd
+  return n != null && Number.isFinite(n) ? Math.max(0, n) : 0
+}
+
+function streamPriorityRank(s: RsStream): number {
+  return s.value_score * s.probability - s.difficulty * 0.55
+}
+
+function sumMonthlyForStreams(list: RsStream[]): number {
+  return list.reduce((acc, s) => acc + streamMonthlyUsd(s), 0)
+}
+
+function StreamRevenueTotals({ streams }: { streams: RsStream[] }) {
+  const summary = useMemo(() => {
+    const ranked = [...streams].sort((a, b) => streamPriorityRank(b) - streamPriorityRank(a))
+    const top5List = ranked.slice(0, 5)
+    const top10List = ranked.slice(0, 10)
+    return {
+      totalAll: sumMonthlyForStreams(streams),
+      top5: sumMonthlyForStreams(top5List),
+      top10: sumMonthlyForStreams(top10List),
+      count: streams.length,
+      top5Count: top5List.length,
+      top10Count: top10List.length,
+    }
+  }, [streams])
+
+  if (summary.count === 0) return null
+
+  return (
+    <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 space-y-3">
+      <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+        <Coins className="h-4 w-4 text-amber-600" aria-hidden />
+        Estimated monthly revenue potential
+      </h3>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-lg bg-white/90 border border-amber-100 px-3 py-2">
+          <dt className="text-xs text-gray-500">All streams ({summary.count})</dt>
+          <dd className="text-lg font-semibold text-gray-900 tabular-nums">
+            {formatMoney(summary.totalAll)}
+            <span className="text-sm font-normal text-gray-500">/mo</span>
+          </dd>
+        </div>
+        <div className="rounded-lg bg-white/90 border border-sky-100 px-3 py-2 ring-1 ring-sky-100">
+          <dt className="text-xs text-gray-500">
+            Top {summary.top5Count} priority
+            {summary.top5Count < 5 ? ` (of ${summary.count})` : ''}
+          </dt>
+          <dd className="text-lg font-semibold text-sky-900 tabular-nums">
+            {formatMoney(summary.top5)}
+            <span className="text-sm font-normal text-gray-500">/mo</span>
+          </dd>
+        </div>
+        <div className="rounded-lg bg-white/90 border border-emerald-100 px-3 py-2">
+          <dt className="text-xs text-gray-500">
+            Top {summary.top10Count} priority
+            {summary.top10Count < 10 ? ` (of ${summary.count})` : ''}
+          </dt>
+          <dd className="text-lg font-semibold text-emerald-900 tabular-nums">
+            {formatMoney(summary.top10)}
+            <span className="text-sm font-normal text-gray-500">/mo</span>
+          </dd>
+        </div>
+      </dl>
+      <p className="text-xs text-gray-500 leading-relaxed">
+        Priority uses the same ranking as this list (value × likelihood − difficulty). Totals sum
+        each stream&apos;s max monthly estimate if executed at full capacity; branches are counted
+        separately from their parent stream.
+      </p>
+    </div>
+  )
+}
+
 function RadialMetric({
   label,
   value,
@@ -874,12 +948,11 @@ function RevenueStreamerContent() {
         roots.push(stream)
       }
     }
-    const score = (s: RsStream) => s.value_score * s.probability - s.difficulty * 0.55
-    roots.sort((a, b) => score(b) - score(a))
+    roots.sort((a, b) => streamPriorityRank(b) - streamPriorityRank(a))
     for (const [parentId, list] of children) {
       children.set(
         parentId,
-        [...list].sort((a, b) => score(b) - score(a))
+        [...list].sort((a, b) => streamPriorityRank(b) - streamPriorityRank(a))
       )
     }
     return { roots, children }
@@ -1035,6 +1108,7 @@ function RevenueStreamerContent() {
                   onRemoveBranch={(branchId) => removeStream(branchId)}
                 />
               ))}
+              <StreamRevenueTotals streams={streams} />
               <button
                 type="button"
                 onClick={() => goToStep('goals')}
