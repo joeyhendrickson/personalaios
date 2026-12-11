@@ -30,8 +30,16 @@ import {
   type RsStream,
   type RsStreamActionPlan,
 } from '@/lib/revenue-streamer/types'
+import { ensureStreamTitle } from '@/lib/revenue-streamer/stream-title'
 
 const MODULE_ID = 'revenue-streamer'
+
+function withDefinableStreamTitles(list: RsStream[]): RsStream[] {
+  return list.map((s) => ({
+    ...s,
+    title: ensureStreamTitle(s.title, s.description),
+  }))
+}
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 const STEP_META: Record<RsStep, { label: string; title: string; hint: string }> = {
@@ -532,7 +540,7 @@ function RevenueStreamerContent() {
   const applyPayload = useCallback(
     (data: { session: RsSession | null; streams?: RsStream[]; history?: RsSessionListItem[] }) => {
       setSession(data.session)
-      setStreams(data.streams ?? [])
+      setStreams(withDefinableStreamTitles(data.streams ?? []))
       if (data.history) setHistory(data.history)
       if (data.session) {
         setStreamText(data.session.stream_text ?? '')
@@ -656,7 +664,7 @@ function RevenueStreamerContent() {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error)
     setSession(data.session)
-    setStreams(data.streams)
+    setStreams(withDefinableStreamTitles(data.streams ?? []))
   }
 
   const ensureSession = async (): Promise<RsSession | null> => {
@@ -781,7 +789,7 @@ function RevenueStreamerContent() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
       setSession(data.session)
-      setStreams(data.streams)
+      setStreams(withDefinableStreamTitles(data.streams ?? []))
       setRoadmap(data.roadmap)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Roadmap failed')
