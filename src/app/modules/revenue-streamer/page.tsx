@@ -1,6 +1,14 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
@@ -27,18 +35,133 @@ import {
   type RsSession,
   type RsSessionListItem,
   type RsStep,
+  type RsLifeContext,
   type RsStream,
   type RsStreamActionPlan,
 } from '@/lib/revenue-streamer/types'
-import { ensureStreamTitle } from '@/lib/revenue-streamer/stream-title'
+import { computeStreamScores } from '@/lib/revenue-streamer/scoring'
 
 const MODULE_ID = 'revenue-streamer'
 
-function withDefinableStreamTitles(list: RsStream[]): RsStream[] {
-  return list.map((s) => ({
-    ...s,
-    title: ensureStreamTitle(s.title, s.description),
-  }))
+const EMPTY_LIFE_CONTEXT: RsLifeContext = {
+  goals: [],
+  projects: [],
+  skills: [],
+  strengths: [],
+  profile_snippet: '',
+}
+
+type StreamEditablePatch = Pick<RsStream, 'title' | 'description' | 'estimated_monthly_revenue_usd'>
+
+function monthlyInputValue(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return ''
+  return String(Math.round(n))
+}
+
+function parseMonthlyInput(raw: string): number | null {
+  const cleaned = raw.replace(/[$,\s]/g, '')
+  if (!cleaned) return null
+  const n = Number(cleaned)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+function StreamEditableDetails({
+  stream,
+  onCommit,
+  onMonthlyDraftChange,
+  compact,
+  showDescription = !compact,
+}: {
+  stream: RsStream
+  onCommit: (patch: StreamEditablePatch) => void
+  onMonthlyDraftChange?: (raw: string) => void
+  compact?: boolean
+  showDescription?: boolean
+}) {
+  const [title, setTitle] = useState(stream.title)
+  const [description, setDescription] = useState(stream.description)
+  const [monthly, setMonthly] = useState(monthlyInputValue(stream.estimated_monthly_revenue_usd))
+
+  useEffect(() => {
+    setTitle(stream.title)
+    setDescription(stream.description)
+    setMonthly(monthlyInputValue(stream.estimated_monthly_revenue_usd))
+  }, [stream.id, stream.title, stream.description, stream.estimated_monthly_revenue_usd])
+
+  const stopBubble = (e: SyntheticEvent) => {
+    e.stopPropagation()
+  }
+
+  const commitTitle = () => {
+    const t = title.trim()
+    if (t && t !== stream.title) onCommit({ title: t })
+    else if (!t) setTitle(stream.title)
+  }
+
+  const commitDescription = () => {
+    if (description !== stream.description) onCommit({ description })
+  }
+
+  const commitMonthly = () => {
+    const parsed = parseMonthlyInput(monthly)
+    const prev = stream.estimated_monthly_revenue_usd
+    if (parsed === prev) return
+    if (parsed === null && (prev == null || prev === 0) && monthly.trim() === '') return
+    if (parsed === null && monthly.trim() === '') {
+      onCommit({ estimated_monthly_revenue_usd: null })
+      return
+    }
+    if (parsed != null) {
+      onCommit({ estimated_monthly_revenue_usd: parsed })
+      onMonthlyDraftChange?.('')
+    } else setMonthly(monthlyInputValue(prev))
+  }
+
+  return (
+    <div className={`space-y-2 ${compact ? '' : 'mt-1'}`} onClick={stopBubble}>
+      <label className="block text-xs text-gray-500">
+        Stream title
+        <input
+          type="text"
+          className={`mt-0.5 w-full border border-gray-200 rounded-lg px-3 py-2 text-gray-900 bg-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400 ${
+            compact ? 'text-sm font-medium' : 'text-sm font-semibold'
+          }`}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={commitTitle}
+          maxLength={400}
+        />
+      </label>
+      {showDescription && (
+        <label className="block text-xs text-gray-500">
+          Description
+          <textarea
+            className="mt-0.5 w-full min-h-[72px] border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 bg-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onBlur={commitDescription}
+            maxLength={3000}
+          />
+        </label>
+      )}
+      <label className="block text-xs text-gray-500 sm:inline-block sm:w-auto">
+        Est. monthly revenue (USD)
+        <input
+          type="text"
+          inputMode="decimal"
+          className="mt-0.5 block w-full sm:w-36 border border-gray-200 rounded-lg px-3 py-1.5 text-sm tabular-nums bg-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400"
+          placeholder="e.g. 8000"
+          value={monthly}
+          onChange={(e) => {
+            const raw = e.target.value
+            setMonthly(raw)
+            onMonthlyDraftChange?.(raw)
+          }}
+          onBlur={commitMonthly}
+        />
+      </label>
+    </div>
+  )
 }
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -88,20 +211,42 @@ function sumMonthlyForStreams(list: RsStream[]): number {
   return list.reduce((acc, s) => acc + streamMonthlyUsd(s), 0)
 }
 
-function StreamRevenueTotals({ streams }: { streams: RsStream[] }) {
+function streamsWithMonthlyDrafts(
+  streams: RsStream[],
+  monthlyDraftById: Record<string, string>
+): RsStream[] {
+  if (Object.keys(monthlyDraftById).length === 0) return streams
+  return streams.map((s) => {
+    const draft = monthlyDraftById[s.id]
+    if (draft === undefined || draft === '') return s
+    const parsed = parseMonthlyInput(draft)
+    if (parsed == null) return s
+    if (parsed === s.estimated_monthly_revenue_usd) return s
+    return { ...s, estimated_monthly_revenue_usd: parsed }
+  })
+}
+
+function StreamRevenueTotals({
+  streams,
+  monthlyDraftById,
+}: {
+  streams: RsStream[]
+  monthlyDraftById?: Record<string, string>
+}) {
   const summary = useMemo(() => {
-    const ranked = [...streams].sort((a, b) => streamPriorityRank(b) - streamPriorityRank(a))
+    const withDrafts = streamsWithMonthlyDrafts(streams, monthlyDraftById ?? {})
+    const ranked = [...withDrafts].sort((a, b) => streamPriorityRank(b) - streamPriorityRank(a))
     const top5List = ranked.slice(0, 5)
     const top10List = ranked.slice(0, 10)
     return {
-      totalAll: sumMonthlyForStreams(streams),
+      totalAll: sumMonthlyForStreams(withDrafts),
       top5: sumMonthlyForStreams(top5List),
       top10: sumMonthlyForStreams(top10List),
       count: streams.length,
       top5Count: top5List.length,
       top10Count: top10List.length,
     }
-  }, [streams])
+  }, [streams, monthlyDraftById])
 
   if (summary.count === 0) return null
 
@@ -254,6 +399,8 @@ function BranchStreamRow({
   onToggleSelect,
   onTogglePlan,
   onRemove,
+  onPatch,
+  onMonthlyDraftChange,
 }: {
   branch: RsStream
   expanded: boolean
@@ -262,6 +409,8 @@ function BranchStreamRow({
   onToggleSelect: () => void
   onTogglePlan: () => void
   onRemove: () => void
+  onPatch: (patch: StreamEditablePatch) => void
+  onMonthlyDraftChange: (raw: string) => void
 }) {
   return (
     <div className="rounded-lg border border-violet-200 bg-violet-50/40 p-3 space-y-2">
@@ -269,36 +418,39 @@ function BranchStreamRow({
         <button
           type="button"
           onClick={onToggle}
-          className="flex-1 flex items-start gap-2 text-left min-w-0"
+          className="p-1 rounded-md text-violet-700 hover:bg-white/80 shrink-0 mt-1"
+          aria-label={expanded ? 'Collapse branch' : 'Expand branch'}
         >
-          {expanded ? (
-            <ChevronDown className="h-4 w-4 mt-0.5 text-violet-700 shrink-0" />
-          ) : (
-            <ChevronRight className="h-4 w-4 mt-0.5 text-violet-700 shrink-0" />
+          {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        </button>
+        <div className="flex-1 min-w-0 space-y-1">
+          <StreamEditableDetails
+            stream={branch}
+            onCommit={onPatch}
+            onMonthlyDraftChange={onMonthlyDraftChange}
+            compact={!expanded}
+            showDescription={expanded}
+          />
+          {!expanded && (
+            <p className="text-xs text-gray-600 line-clamp-2 pl-0.5">{branch.description}</p>
           )}
-          <div className="flex-1 min-w-0">
-            <p className="font-medium text-sm text-gray-900">{branch.title}</p>
-            <p className="text-xs text-gray-600 mt-0.5 line-clamp-2">
-              {expanded ? branch.description : 'Click to expand branch opportunity'}
-            </p>
-          </div>
-          <div className="flex gap-1 shrink-0">
-            <RadialMetric label="Value" value={branch.value_score} tone="emerald" />
-          </div>
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-white/80 shrink-0"
-          aria-label={`Remove ${branch.title}`}
-        >
-          <X className="h-4 w-4" />
-        </button>
+        </div>
+        <div className="flex gap-1 shrink-0 items-start">
+          <RadialMetric label="Value" value={branch.value_score} tone="emerald" />
+          <button
+            type="button"
+            onClick={onRemove}
+            className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-white/80 shrink-0"
+            aria-label={`Remove ${branch.title}`}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
       {expanded && (
         <>
-          <p className="text-xs text-gray-500 pl-6">{branch.rationale}</p>
-          <div className="flex flex-wrap gap-2 pl-6 text-xs text-gray-600">
+          <p className="text-xs text-gray-500 pl-7">{branch.rationale}</p>
+          <div className="flex flex-wrap gap-2 pl-7 text-xs text-gray-600">
             <span>Likely {branch.probability}/10</span>
             <span>Difficulty {branch.difficulty}/10</span>
             <span>{formatMoney(branch.estimated_monthly_revenue_usd)}/mo</span>
@@ -345,6 +497,10 @@ function StreamCard({
   onBranchTogglePlan,
   onRemove,
   onRemoveBranch,
+  onPatch,
+  onBranchPatch,
+  onMonthlyDraftChange,
+  onBranchMonthlyDraftChange,
 }: {
   stream: RsStream
   branches: RsStream[]
@@ -361,6 +517,10 @@ function StreamCard({
   onBranchTogglePlan: (branchId: string) => void
   onRemove: () => void
   onRemoveBranch: (branchId: string) => void
+  onPatch: (patch: StreamEditablePatch) => void
+  onBranchPatch: (branchId: string, patch: StreamEditablePatch) => void
+  onMonthlyDraftChange: (raw: string) => void
+  onBranchMonthlyDraftChange: (branchId: string, raw: string) => void
 }) {
   return (
     <div
@@ -368,16 +528,7 @@ function StreamCard({
     >
       <div className="flex flex-wrap items-start gap-3 justify-between">
         <div className="flex-1 min-w-[200px]">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold text-gray-900 flex-1 min-w-0">{stream.title}</h3>
-            <button
-              type="button"
-              onClick={onRemove}
-              className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 shrink-0"
-              aria-label={`Remove ${stream.title}`}
-            >
-              <X className="h-4 w-4" />
-            </button>
+          <div className="flex items-center gap-2 flex-wrap mb-2">
             {recommended && (
               <span className="text-xs px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-medium">
                 Top pick
@@ -388,8 +539,20 @@ function StreamCard({
                 AI branch
               </span>
             )}
+            <button
+              type="button"
+              onClick={onRemove}
+              className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 shrink-0 ml-auto"
+              aria-label={`Remove ${stream.title}`}
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <p className="text-sm text-gray-600 mt-1">{stream.description}</p>
+          <StreamEditableDetails
+            stream={stream}
+            onCommit={onPatch}
+            onMonthlyDraftChange={onMonthlyDraftChange}
+          />
           <p className="text-xs text-gray-500 mt-2">{stream.rationale}</p>
         </div>
         <div className="flex gap-2 shrink-0">
@@ -400,7 +563,6 @@ function StreamCard({
       </div>
       <div className="flex flex-wrap gap-4 text-xs text-gray-600">
         <span>Est. {stream.estimated_months ?? '?'} mo to revenue</span>
-        <span>{formatMoney(stream.estimated_monthly_revenue_usd)}/mo</span>
         <span className="capitalize">{stream.kind}</span>
       </div>
       <div className="flex flex-wrap gap-3 items-center">
@@ -436,6 +598,8 @@ function StreamCard({
                 onToggleSelect={() => onBranchToggleSelect(branch.id)}
                 onTogglePlan={() => onBranchTogglePlan(branch.id)}
                 onRemove={() => onRemoveBranch(branch.id)}
+                onPatch={(patch) => onBranchPatch(branch.id, patch)}
+                onMonthlyDraftChange={(raw) => onBranchMonthlyDraftChange(branch.id, raw)}
               />
             ))}
           </div>
@@ -506,6 +670,13 @@ function RevenueStreamerContent() {
   const searchParams = useSearchParams()
   const [session, setSession] = useState<RsSession | null>(null)
   const [streams, setStreams] = useState<RsStream[]>([])
+  const streamsRef = useRef<RsStream[]>([])
+  const [lifeContext, setLifeContext] = useState<RsLifeContext>(EMPTY_LIFE_CONTEXT)
+  const [monthlyDraftById, setMonthlyDraftById] = useState<Record<string, string>>({})
+
+  useEffect(() => {
+    streamsRef.current = streams
+  }, [streams])
   const [history, setHistory] = useState<RsSessionListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -538,9 +709,15 @@ function RevenueStreamerContent() {
   )
 
   const applyPayload = useCallback(
-    (data: { session: RsSession | null; streams?: RsStream[]; history?: RsSessionListItem[] }) => {
+    (data: {
+      session: RsSession | null
+      streams?: RsStream[]
+      history?: RsSessionListItem[]
+      lifeContext?: RsLifeContext
+    }) => {
       setSession(data.session)
-      setStreams(withDefinableStreamTitles(data.streams ?? []))
+      setStreams(data.streams ?? [])
+      if (data.lifeContext) setLifeContext(data.lifeContext)
       if (data.history) setHistory(data.history)
       if (data.session) {
         setStreamText(data.session.stream_text ?? '')
@@ -664,7 +841,8 @@ function RevenueStreamerContent() {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error)
     setSession(data.session)
-    setStreams(withDefinableStreamTitles(data.streams ?? []))
+    setStreams(data.streams ?? [])
+    if (data.lifeContext) setLifeContext(data.lifeContext)
   }
 
   const ensureSession = async (): Promise<RsSession | null> => {
@@ -789,7 +967,8 @@ function RevenueStreamerContent() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
       setSession(data.session)
-      setStreams(withDefinableStreamTitles(data.streams ?? []))
+      setStreams(data.streams ?? [])
+      if (data.lifeContext) setLifeContext(data.lifeContext)
       setRoadmap(data.roadmap)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Roadmap failed')
@@ -966,8 +1145,59 @@ function RevenueStreamerContent() {
     return { roots, children }
   }, [streams])
 
+  const applyScoresAfterEdit = (stream: RsStream): RsStream => {
+    const monthly = stream.estimated_monthly_revenue_usd ?? 0
+    const scores = computeStreamScores(
+      {
+        title: stream.title,
+        description: stream.description,
+        kind: stream.kind,
+        source: stream.source,
+        estimated_monthly_revenue_usd: monthly,
+        estimated_months: stream.estimated_months ?? undefined,
+      },
+      lifeContext
+    )
+    return {
+      ...stream,
+      value_score: scores.value_score,
+      probability: scores.probability,
+      difficulty: scores.difficulty,
+      estimated_months: scores.estimated_months,
+      rationale: scores.rationale,
+    }
+  }
+
+  const setMonthlyDraft = useCallback((streamId: string, raw: string) => {
+    setMonthlyDraftById((prev) => {
+      if (!raw) {
+        if (!(streamId in prev)) return prev
+        const next = { ...prev }
+        delete next[streamId]
+        return next
+      }
+      return { ...prev, [streamId]: raw }
+    })
+  }, [])
+
   const patchStream = (streamId: string, patch: Partial<RsStream>) => {
-    const next = streams.map((s) => (s.id === streamId ? { ...s, ...patch } : s))
+    if (patch.estimated_monthly_revenue_usd !== undefined) {
+      setMonthlyDraft(streamId, '')
+    }
+    const next = streamsRef.current.map((s) => {
+      if (s.id !== streamId) return s
+      const merged = { ...s, ...patch }
+      if (
+        patch.title !== undefined ||
+        patch.description !== undefined ||
+        patch.estimated_monthly_revenue_usd !== undefined
+      ) {
+        return applyScoresAfterEdit(merged)
+      }
+      return merged
+    })
+    streamsRef.current = next
+    setStreams(next)
     saveStreams(next).catch((e) => setError(String(e)))
   }
 
@@ -1083,8 +1313,8 @@ function RevenueStreamerContent() {
             <div className="mt-4 space-y-4">
               <p className="text-xs text-gray-500">
                 Extracted with <span className="font-medium">gpt-6.2-sol</span> (table → verify →
-                branch expansion). Value, likelihood, and difficulty use your profile + revenue
-                estimates.
+                branch expansion). Edit titles, descriptions, and monthly estimates below (saved on
+                blur). Value scores update when monthly revenue changes.
               </p>
               {streamTree.roots.map((stream) => (
                 <StreamCard
@@ -1114,9 +1344,13 @@ function RevenueStreamerContent() {
                   }}
                   onRemove={() => removeStream(stream.id)}
                   onRemoveBranch={(branchId) => removeStream(branchId)}
+                  onPatch={(patch) => patchStream(stream.id, patch)}
+                  onBranchPatch={(branchId, patch) => patchStream(branchId, patch)}
+                  onMonthlyDraftChange={(raw) => setMonthlyDraft(stream.id, raw)}
+                  onBranchMonthlyDraftChange={(branchId, raw) => setMonthlyDraft(branchId, raw)}
                 />
               ))}
-              <StreamRevenueTotals streams={streams} />
+              <StreamRevenueTotals streams={streams} monthlyDraftById={monthlyDraftById} />
               <button
                 type="button"
                 onClick={() => goToStep('goals')}
