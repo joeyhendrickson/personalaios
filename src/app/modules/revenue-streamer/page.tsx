@@ -833,26 +833,6 @@ function RevenueStreamerContent() {
     }
   }
 
-  const visitedStepIndex = useMemo(() => {
-    let max = RS_STEPS.indexOf(session?.status ?? 'write')
-    if (streams.length > 0) max = Math.max(max, RS_STEPS.indexOf('streams'))
-    if (
-      session?.roadmap ||
-      session?.goal_revenue_usd != null ||
-      goalRevenue.trim() ||
-      streams.some((s) => s.selected)
-    ) {
-      max = Math.max(max, RS_STEPS.indexOf('goals'))
-    }
-    if (detailedPlan || session?.detailed_plan) {
-      max = Math.max(max, RS_STEPS.indexOf('plan'))
-    }
-    if (session?.plan_committed_at || session?.status === 'complete') {
-      max = Math.max(max, RS_STEPS.indexOf('complete'))
-    }
-    return max
-  }, [session, streams, goalRevenue, detailedPlan])
-
   const goToStep = async (next: RsStep) => {
     if (!session || next === step) return
     setBusy(true)
@@ -963,10 +943,9 @@ function RevenueStreamerContent() {
         </div>
 
         <nav className="flex flex-wrap gap-2 mb-6" aria-label="Revenue Streamer steps">
-          {RS_STEPS.map((s, i) => {
+          {RS_STEPS.map((s) => {
             const isActive = s === step
-            const isVisited = i <= visitedStepIndex
-            const canOpen = Boolean(session) && (s === 'write' || isVisited)
+            const canOpen = Boolean(session)
             return (
               <button
                 key={s}
@@ -974,7 +953,7 @@ function RevenueStreamerContent() {
                 disabled={!canOpen || busy}
                 onClick={() => void goToStep(s)}
                 aria-current={isActive ? 'step' : undefined}
-                title={!isVisited ? 'Complete earlier steps to unlock' : STEP_META[s].title}
+                title={STEP_META[s].title}
                 className={`text-xs px-3 py-1.5 rounded-full font-medium transition-colors disabled:cursor-not-allowed ${
                   isActive
                     ? 'bg-sky-600 text-white shadow-sm'
@@ -1173,23 +1152,13 @@ function RevenueStreamerContent() {
             <h3 className="font-medium flex items-center gap-2">
               <History className="h-4 w-4" /> Past sessions
             </h3>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void saveToHistory()}
-                className="text-sm inline-flex items-center gap-1 text-gray-700 hover:text-gray-900 disabled:opacity-50"
-              >
-                <Save className="h-4 w-4" /> Save
-              </button>
-              <button
-                type="button"
-                onClick={startNew}
-                className="text-sm inline-flex items-center gap-1 text-sky-700"
-              >
-                <Plus className="h-4 w-4" /> New
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={startNew}
+              className="text-sm inline-flex items-center gap-1 text-sky-700"
+            >
+              <Plus className="h-4 w-4" /> New
+            </button>
           </div>
           <ul className="space-y-2 text-sm">
             {history.map((h) => (
