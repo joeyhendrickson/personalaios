@@ -38,6 +38,7 @@ import {
   type RsLifeContext,
   type RsStream,
   type RsStreamActionPlan,
+  type RsStreamKind,
 } from '@/lib/revenue-streamer/types'
 import { computeStreamScores } from '@/lib/revenue-streamer/scoring'
 
@@ -52,8 +53,22 @@ const EMPTY_LIFE_CONTEXT: RsLifeContext = {
 }
 
 type StreamEditablePatch = Partial<
-  Pick<RsStream, 'title' | 'description' | 'estimated_monthly_revenue_usd'>
+  Pick<
+    RsStream,
+    | 'title'
+    | 'description'
+    | 'estimated_monthly_revenue_usd'
+    | 'kind'
+    | 'estimated_months'
+    | 'difficulty'
+    | 'probability'
+    | 'value_score'
+  >
 >
+
+function clampStreamMetric(n: number): number {
+  return Math.min(10, Math.max(1, Math.round(n)))
+}
 
 function monthlyInputValue(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return ''
@@ -83,12 +98,25 @@ function StreamEditableDetails({
   const [title, setTitle] = useState(stream.title)
   const [description, setDescription] = useState(stream.description)
   const [monthly, setMonthly] = useState(monthlyInputValue(stream.estimated_monthly_revenue_usd))
+  const [kind, setKind] = useState<RsStreamKind>(stream.kind)
+  const [monthsToRevenue, setMonthsToRevenue] = useState(
+    stream.estimated_months != null ? String(stream.estimated_months) : ''
+  )
 
   useEffect(() => {
     setTitle(stream.title)
     setDescription(stream.description)
     setMonthly(monthlyInputValue(stream.estimated_monthly_revenue_usd))
-  }, [stream.id, stream.title, stream.description, stream.estimated_monthly_revenue_usd])
+    setKind(stream.kind)
+    setMonthsToRevenue(stream.estimated_months != null ? String(stream.estimated_months) : '')
+  }, [
+    stream.id,
+    stream.title,
+    stream.description,
+    stream.estimated_monthly_revenue_usd,
+    stream.kind,
+    stream.estimated_months,
+  ])
 
   const stopBubble = (e: SyntheticEvent) => {
     e.stopPropagation()
@@ -117,6 +145,25 @@ function StreamEditableDetails({
       onCommit({ estimated_monthly_revenue_usd: parsed })
       onMonthlyDraftChange?.('')
     } else setMonthly(monthlyInputValue(prev))
+  }
+
+  const commitKind = () => {
+    if (kind !== stream.kind) onCommit({ kind })
+  }
+
+  const commitMonthsToRevenue = () => {
+    const raw = monthsToRevenue.trim()
+    if (!raw) {
+      if (stream.estimated_months != null) onCommit({ estimated_months: null })
+      return
+    }
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n < 0 || n > 120) {
+      setMonthsToRevenue(stream.estimated_months != null ? String(stream.estimated_months) : '')
+      return
+    }
+    const rounded = Math.round(n)
+    if (rounded !== stream.estimated_months) onCommit({ estimated_months: rounded })
   }
 
   return (
@@ -162,6 +209,36 @@ function StreamEditableDetails({
           onBlur={commitMonthly}
         />
       </label>
+      {!compact && (
+        <div className="grid sm:grid-cols-2 gap-2">
+          <label className="block text-xs text-gray-500">
+            Type
+            <select
+              className="mt-0.5 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white"
+              value={kind}
+              onChange={(e) => setKind(e.target.value as RsStreamKind)}
+              onBlur={commitKind}
+            >
+              <option value="service">Service</option>
+              <option value="product">Product</option>
+              <option value="existing">Existing income</option>
+            </select>
+          </label>
+          <label className="block text-xs text-gray-500">
+            Months to revenue
+            <input
+              type="number"
+              min={0}
+              max={120}
+              className="mt-0.5 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white"
+              placeholder="e.g. 3"
+              value={monthsToRevenue}
+              onChange={(e) => setMonthsToRevenue(e.target.value)}
+              onBlur={commitMonthsToRevenue}
+            />
+          </label>
+        </div>
+      )}
     </div>
   )
 }
@@ -176,7 +253,7 @@ const STEP_META: Record<RsStep, { label: string; title: string; hint: string }> 
   streams: {
     label: 'Streams',
     title: 'Revenue streams (prioritized)',
-    hint: 'Review merged streams with ballpark revenue and priority. Open a stream for a compact action plan.',
+    hint: 'Add streams manually or from Analyze. Edit value, likelihood, and difficulty (1–10). Open a stream for its action plan.',
   },
   goals: {
     label: 'Goals',
@@ -340,6 +417,119 @@ function RadialMetric({
   )
 }
 
+function EditableStreamMetrics({
+  value_score,
+  probability,
+  difficulty,
+  onCommit,
+  compact,
+}: {
+  value_score: number
+  probability: number
+  difficulty: number
+  onCommit: (patch: StreamEditablePatch) => void
+  compact?: boolean
+}) {
+  const commitMetric = (field: 'value_score' | 'probability' | 'difficulty', raw: string) => {
+    const n = Number(raw)
+    if (!Number.isFinite(n)) return
+    const next = clampStreamMetric(n)
+    const current =
+      field === 'value_score' ? value_score : field === 'probability' ? probability : difficulty
+    if (next !== current) onCommit({ [field]: next })
+  }
+
+  const inputClass =
+    'w-12 text-center text-sm font-semibold border border-gray-200 rounded-md py-0.5 bg-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400'
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap gap-3 text-xs text-gray-600">
+        <label className="flex items-center gap-1">
+          Value
+          <input
+            type="number"
+            min={1}
+            max={10}
+            className={inputClass}
+            defaultValue={value_score}
+            key={`v-${value_score}`}
+            onBlur={(e) => commitMetric('value_score', e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-1">
+          Likely
+          <input
+            type="number"
+            min={1}
+            max={10}
+            className={inputClass}
+            defaultValue={probability}
+            key={`p-${probability}`}
+            onBlur={(e) => commitMetric('probability', e.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-1">
+          Difficulty
+          <input
+            type="number"
+            min={1}
+            max={10}
+            className={inputClass}
+            defaultValue={difficulty}
+            key={`d-${difficulty}`}
+            onBlur={(e) => commitMetric('difficulty', e.target.value)}
+          />
+        </label>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+      <div className="flex flex-col items-center">
+        <RadialMetric label="Value" value={value_score} tone="emerald" />
+        <input
+          type="number"
+          min={1}
+          max={10}
+          aria-label="Value score"
+          className={`${inputClass} -mt-6`}
+          defaultValue={value_score}
+          key={`v-${value_score}`}
+          onBlur={(e) => commitMetric('value_score', e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col items-center">
+        <RadialMetric label="Likely" value={probability} tone="sky" />
+        <input
+          type="number"
+          min={1}
+          max={10}
+          aria-label="Likelihood score"
+          className={`${inputClass} -mt-6`}
+          defaultValue={probability}
+          key={`p-${probability}`}
+          onBlur={(e) => commitMetric('probability', e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col items-center">
+        <RadialMetric label="Difficulty" value={difficulty} tone="amber" />
+        <input
+          type="number"
+          min={1}
+          max={10}
+          aria-label="Difficulty score"
+          className={`${inputClass} -mt-6`}
+          defaultValue={difficulty}
+          key={`d-${difficulty}`}
+          onBlur={(e) => commitMetric('difficulty', e.target.value)}
+        />
+      </div>
+    </div>
+  )
+}
+
 function GanttChart({ streams, roadmap }: { streams: RsStream[]; roadmap: RsRoadmap | null }) {
   if (!roadmap?.segments.length) {
     return <p className="text-sm text-gray-500">Build a roadmap to see the timeline.</p>
@@ -438,7 +628,13 @@ function BranchStreamRow({
           )}
         </div>
         <div className="flex gap-1 shrink-0 items-start">
-          <RadialMetric label="Value" value={branch.value_score} tone="emerald" />
+          <EditableStreamMetrics
+            value_score={branch.value_score}
+            probability={branch.probability}
+            difficulty={branch.difficulty}
+            onCommit={onPatch}
+            compact
+          />
           <button
             type="button"
             onClick={onRemove}
@@ -452,11 +648,9 @@ function BranchStreamRow({
       {expanded && (
         <>
           <p className="text-xs text-gray-500 pl-7">{branch.rationale}</p>
-          <div className="flex flex-wrap gap-2 pl-7 text-xs text-gray-600">
-            <span>Likely {branch.probability}/10</span>
-            <span>Difficulty {branch.difficulty}/10</span>
-            <span>{formatMoney(branch.estimated_monthly_revenue_usd)}/mo</span>
-          </div>
+          <p className="pl-7 text-xs text-gray-600">
+            {formatMoney(branch.estimated_monthly_revenue_usd)}/mo
+          </p>
           <div className="flex flex-wrap gap-3 items-center pl-6 pt-1">
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={branch.selected} onChange={onToggleSelect} />
@@ -557,11 +751,12 @@ function StreamCard({
           />
           <p className="text-xs text-gray-500 mt-2">{stream.rationale}</p>
         </div>
-        <div className="flex gap-2 shrink-0">
-          <RadialMetric label="Value" value={stream.value_score} tone="emerald" />
-          <RadialMetric label="Likely" value={stream.probability} tone="sky" />
-          <RadialMetric label="Difficulty" value={stream.difficulty} tone="amber" />
-        </div>
+        <EditableStreamMetrics
+          value_score={stream.value_score}
+          probability={stream.probability}
+          difficulty={stream.difficulty}
+          onCommit={onPatch}
+        />
       </div>
       <div className="flex flex-wrap gap-4 text-xs text-gray-600">
         <span>Est. {stream.estimated_months ?? '?'} mo to revenue</span>
@@ -1199,20 +1394,81 @@ function RevenueStreamerContent() {
     })
   }, [])
 
+  const addManualStream = async () => {
+    if (!session) return
+    setError(null)
+    const id = crypto.randomUUID()
+    const sortOrder = streamsRef.current.reduce((max, s) => Math.max(max, s.sort_order), -1) + 1
+    const draft: RsStream = {
+      id,
+      session_id: session.id,
+      title: 'New revenue stream',
+      description: '',
+      kind: 'service',
+      source: 'user',
+      parent_stream_id: null,
+      difficulty: 5,
+      probability: 5,
+      value_score: 5,
+      estimated_months: 3,
+      estimated_monthly_revenue_usd: null,
+      rationale: 'Added manually — scores recalculate when you edit title, type, or revenue.',
+      action_plan: null,
+      selected: true,
+      included_in_plan: true,
+      sort_order: sortOrder,
+      gantt_start_week: null,
+      gantt_duration_weeks: null,
+      created_goal_id: null,
+      created_project_id: null,
+    }
+    const scored = applyScoresAfterEdit(draft)
+    const nextStreams = [...streamsRef.current, scored]
+    streamsRef.current = nextStreams
+    setStreams(nextStreams)
+    setExpandedId(id)
+    try {
+      const res = await fetch(`/api/modules/${MODULE_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: session.id,
+          status: session.status === 'write' ? 'streams' : session.status,
+          streams: streamsToPayload(nextStreams),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not add stream')
+      setSession(data.session)
+      setStreams(data.streams ?? nextStreams)
+      if (data.lifeContext) setLifeContext(data.lifeContext)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add stream')
+    }
+  }
+
   const patchStream = (streamId: string, patch: Partial<RsStream>) => {
     if (patch.estimated_monthly_revenue_usd !== undefined) {
       setMonthlyDraft(streamId, '')
     }
+    const manualScoreEdit =
+      patch.difficulty !== undefined ||
+      patch.probability !== undefined ||
+      patch.value_score !== undefined
     const next = streamsRef.current.map((s) => {
       if (s.id !== streamId) return s
-      const merged = { ...s, ...patch }
-      if (
-        patch.title !== undefined ||
-        patch.description !== undefined ||
-        patch.estimated_monthly_revenue_usd !== undefined
-      ) {
-        return applyScoresAfterEdit(merged)
-      }
+      let merged = { ...s, ...patch }
+      if (patch.difficulty !== undefined) merged.difficulty = clampStreamMetric(patch.difficulty)
+      if (patch.probability !== undefined) merged.probability = clampStreamMetric(patch.probability)
+      if (patch.value_score !== undefined) merged.value_score = clampStreamMetric(patch.value_score)
+      const shouldRecalc =
+        !manualScoreEdit &&
+        (patch.title !== undefined ||
+          patch.description !== undefined ||
+          patch.estimated_monthly_revenue_usd !== undefined ||
+          patch.kind !== undefined ||
+          patch.estimated_months !== undefined)
+      if (shouldRecalc) merged = applyScoresAfterEdit(merged)
       return merged
     })
     streamsRef.current = next
@@ -1342,6 +1598,22 @@ function RevenueStreamerContent() {
 
           {step === 'streams' && (
             <div className="mt-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  disabled={busy || !session}
+                  onClick={() => void addManualStream()}
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add revenue stream
+                </button>
+                {streamTree.roots.length === 0 && (
+                  <p className="text-sm text-gray-500">
+                    No streams yet — add one manually or run Analyze on the Write step.
+                  </p>
+                )}
+              </div>
               {analyzeFromCache && (
                 <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
                   Served from session cache (same text) — no API tokens used.
@@ -1355,7 +1627,9 @@ function RevenueStreamerContent() {
               <p className="text-xs text-gray-500">
                 One strategic pass with <span className="font-medium">gpt-6-luna</span> on your
                 write-up (not full Advisor profile). Optional short goals/About snippet only. Re-run
-                Analyze with unchanged text to use cache; edit streams below (saved on blur).
+                Analyze with unchanged text to use cache; edit streams below (saved on blur). Value,
+                likelihood, and difficulty are editable (1–10); changing title, type, or revenue
+                recalculates scores unless you set the metrics yourself.
               </p>
               {streamTree.roots.map((stream) => (
                 <StreamCard
