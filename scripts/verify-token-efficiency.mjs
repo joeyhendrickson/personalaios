@@ -37,7 +37,10 @@ function walk(dir, acc = []) {
 
 // 1) Default model must be Luna
 const modelIdSrc = read('src/lib/ai/openai-model-id.ts')
-if (!modelIdSrc.includes("TOKEN_EFFICIENT_DEFAULT_MODEL_ID") || !modelIdSrc.includes('gpt-6-luna')) {
+if (
+  !modelIdSrc.includes('TOKEN_EFFICIENT_DEFAULT_MODEL_ID') ||
+  !modelIdSrc.includes('gpt-6-luna')
+) {
   fail('openai-model-id.ts must default to gpt-6-luna via token-efficiency-constants')
 }
 
@@ -50,7 +53,9 @@ if (!constants.includes("'gpt-6-luna'")) {
 const analyzeRs = read('src/lib/revenue-streamer/analyze.ts')
 const generateObjectCount = (analyzeRs.match(/generateObject\(/g) || []).length
 if (generateObjectCount > 1) {
-  fail(`revenue-streamer/analyze.ts must use at most one generateObject (found ${generateObjectCount})`)
+  fail(
+    `revenue-streamer/analyze.ts must use at most one generateObject (found ${generateObjectCount})`
+  )
 }
 if (!analyzeRs.includes('readAnalyzeCache')) {
   fail('revenue-streamer/analyze.ts must use session analyze cache')
