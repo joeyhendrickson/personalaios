@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
+import { scheduleDebouncedUserContextRefresh } from '@/lib/ai-context/schedule-context-refresh'
 import { MIN_ABOUT_ME_WORDS } from '@/lib/about-me/constants'
 import { AboutMePersonalityAnalyzer } from '@/lib/about-me/personality-analyzer'
 import { syncAboutMeProfileToPinecone } from '@/lib/about-me/sync'
@@ -151,9 +151,7 @@ export async function POST() {
     await syncAboutMeProfileToPinecone({ userId: user.id, profile: result })
     const understanding = await collectAndScoreUnderstanding(user.id)
     await persistUnderstandingScore(user.id, understanding)
-    void refreshUserContextCache(user.id).catch((err) =>
-      console.error('[about-me/profile] context cache refresh failed', err)
-    )
+    scheduleDebouncedUserContextRefresh(user.id, '/api/about-me/profile')
 
     return NextResponse.json({ profile: serializeProfile(saved), understanding })
   } catch (error) {

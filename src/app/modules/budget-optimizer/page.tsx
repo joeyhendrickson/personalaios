@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import { ConnectBankButton } from '@/components/modules/budget-optimizer/connect-bank-button'
 import { NetWorthOverTimeChart } from '@/components/modules/budget-optimizer/NetWorthOverTimeChart'
@@ -1120,31 +1120,29 @@ export default function BudgetOptimizerModule() {
     void loadSavedAnalyses()
   }, [])
 
+  const loadNetWorthHistory = useCallback(async () => {
+    if (connections.length === 0 && manualAccounts.length === 0) return
+    setNetWorthLoading(true)
+    try {
+      const res = await fetch('/api/budget/net-worth-history', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      })
+      if (!res.ok) return
+      const data = await res.json()
+      setNetWorthPoints(data.points || [])
+      setNetWorthFirstConnection(data.first_connection_date ?? null)
+    } catch (e) {
+      console.error('Failed to load net worth history:', e)
+    } finally {
+      setNetWorthLoading(false)
+    }
+  }, [connections.length, manualAccounts.length])
+
   useEffect(() => {
     if (activeTab !== 'overview' && activeTab !== 'analysis') return
-    if (connections.length === 0 && manualAccounts.length === 0) return
-
-    let cancelled = false
-    const load = async () => {
-      setNetWorthLoading(true)
-      try {
-        const res = await fetch('/api/budget/net-worth-history', { credentials: 'same-origin' })
-        if (!res.ok || cancelled) return
-        const data = await res.json()
-        if (cancelled) return
-        setNetWorthPoints(data.points || [])
-        setNetWorthFirstConnection(data.first_connection_date ?? null)
-      } catch (e) {
-        console.error('Failed to load net worth history:', e)
-      } finally {
-        if (!cancelled) setNetWorthLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
-    }
-  }, [activeTab, connections, manualAccounts])
+    void loadNetWorthHistory()
+  }, [activeTab, loadNetWorthHistory])
 
   // Load transaction rules and flagged transactions when transactions tab is opened
   useEffect(() => {
@@ -2023,6 +2021,7 @@ export default function BudgetOptimizerModule() {
         await loadTransactions()
         // Reload connections to update last sync time
         await loadBankConnections()
+        await loadNetWorthHistory()
         alert(`✅ Synced ${data.transactions_synced || 0} new transactions`)
       } else {
         // Handle specific error cases
@@ -2121,6 +2120,7 @@ export default function BudgetOptimizerModule() {
       // Reload transactions and connections after all syncs complete
       await loadTransactions()
       await loadBankConnections()
+      await loadNetWorthHistory()
 
       if (errors > 0) {
         alert(

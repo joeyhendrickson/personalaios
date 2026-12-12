@@ -16,6 +16,7 @@ import {
   type MultiPassRetrievalResult,
 } from './multi-pass-retrieve'
 import { shouldUpgradeToMultiPass } from './should-upgrade-multipass'
+import { ADVISOR_RAG_MAX_PASSES } from '@/lib/ai/token-efficiency-constants'
 
 async function logRetrieveEvent(input: {
   userId: string
@@ -159,7 +160,7 @@ export async function retrieveAdvisorEvidenceSmart(input: {
           userId: input.userId,
           question: input.question,
           moduleIds: input.moduleIds,
-          maxPasses: 3,
+          maxPasses: ADVISOR_RAG_MAX_PASSES,
           confidenceThreshold,
         })
       } catch (error) {
@@ -185,7 +186,7 @@ export async function retrieveAdvisorEvidenceSmart(input: {
         userId: input.userId,
         question: input.question,
         moduleIds: input.moduleIds,
-        maxPasses: 3,
+        maxPasses: ADVISOR_RAG_MAX_PASSES,
         confidenceThreshold,
       })
     } catch (error) {

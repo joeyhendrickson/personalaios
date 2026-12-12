@@ -9,6 +9,11 @@ import {
   updateSessionFields,
 } from '@/lib/revenue-streamer/persist'
 import { detailedPlanSchema } from '@/lib/revenue-streamer/validate'
+import {
+  hashDetailedPlanInput,
+  readCachedDetailedPlan,
+  writeCachedDetailedPlan,
+} from '@/lib/revenue-streamer/rs-session-cache'
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -28,26 +33,47 @@ export async function POST(request: Request) {
     }
 
     let streams = exercise.streams
+    const streamIds =
+      body.streamIds?.length && body.streamIds.length > 0
+        ? body.streamIds
+        : streams.filter((s) => s.included_in_plan).map((s) => s.id)
+
     if (body.streamIds?.length) {
       streams = streams.filter((s) => body.streamIds!.includes(s.id))
     } else {
       streams = streams.filter((s) => s.included_in_plan)
     }
 
-    const ctx = await collectRevenueStreamerContext(supabase, user.id)
-    const plan = await generateDetailedPlan(
-      exercise.session,
-      streams,
-      ctx,
-      exercise.session.roadmap
+    const inputHash = hashDetailedPlanInput(
+      body.sessionId,
+      streamIds,
+      exercise.session.roadmap,
+      streams
     )
+    const snapshot = exercise.session.context_snapshot ?? null
+
+    let fromCache = false
+    let plan = body.forceRefresh === true ? null : readCachedDetailedPlan(snapshot, inputHash)
+
+    if (plan) {
+      fromCache = true
+    } else {
+      const ctx = await collectRevenueStreamerContext(supabase, user.id)
+      plan = await generateDetailedPlan(exercise.session, streams, ctx, exercise.session.roadmap, {
+        userId: user.id,
+        route: '/api/modules/revenue-streamer/detailed-plan',
+      })
+    }
+
+    const nextSnapshot = writeCachedDetailedPlan(snapshot, inputHash, plan)
 
     await updateSessionFields(supabase, user.id, body.sessionId, {
       detailed_plan: plan,
       status: 'plan',
+      context_snapshot: nextSnapshot,
     })
 
-    return NextResponse.json({ plan, sessionId: body.sessionId })
+    return NextResponse.json({ plan, sessionId: body.sessionId, fromCache })
   } catch (error) {
     console.error('Revenue Streamer detailed-plan:', error)
     const missing = isMissingRsTable(error)

@@ -52,6 +52,7 @@ import type {
   AdvisorVectorRetrieveResult,
   MultiPassRetrievalResult,
 } from '@/lib/advisor-vector/types'
+import { MAX_ADVISOR_SYSTEM_CONTEXT_CHARS } from '@/lib/ai/token-efficiency-constants'
 
 /** Max age in hours for cache to be considered fresh */
 const CACHE_FRESH_HOURS = 24
@@ -533,7 +534,12 @@ async function assembleAIContextFromSources(
   const ephemeralStr = formatEphemeralMessages(messages)
   if (ephemeralStr) parts.push(ephemeralStr)
 
-  const systemContext = parts.filter(Boolean).join('\n\n')
+  let systemContext = parts.filter(Boolean).join('\n\n')
+  if (systemContext.length > MAX_ADVISOR_SYSTEM_CONTEXT_CHARS) {
+    systemContext =
+      systemContext.slice(0, MAX_ADVISOR_SYSTEM_CONTEXT_CHARS) +
+      '\n\n[CONTEXT TRUNCATED for token efficiency — ask about a specific module if needed.]'
+  }
   let sourceChips: AssembledContext['sourceChips']
   let evidence: AssembledContext['evidence']
   try {

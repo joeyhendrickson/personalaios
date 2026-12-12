@@ -123,7 +123,7 @@ export function NetWorthOverTimeChart(props: {
             stroke="#C4A035"
             strokeWidth={2}
             fill="url(#nwFill)"
-            dot={false}
+            dot={points.length <= 31 ? { r: 3, fill: '#C4A035' } : false}
             activeDot={{ r: 4, fill: '#C4A035' }}
           />
         </AreaChart>
@@ -136,7 +136,7 @@ export function NetWorthOverTimeChart(props: {
             day: 'numeric',
             year: 'numeric',
           })}
-          ). Values are estimates from synced transactions.
+          ). Points update when you sync banks or change account balances.
         </p>
       )}
     </div>

@@ -16,8 +16,12 @@ export type ModelPricing = {
 
 /** Keys are canonical model ids (no provider prefix). */
 export const OPENAI_MODEL_PRICING_USD_PER_1M: Record<string, ModelPricing> = {
-  // Default app model — https://developers.openai.com/api/docs/models/gpt-6.1-sol
   [OPENAI_DEFAULT_CHAT_MODEL_ID]: {
+    inputPer1M: 0.1,
+    cachedInputPer1M: 0.01,
+    outputPer1M: 0.5,
+  },
+  'gpt-6.1-sol': {
     inputPer1M: 2.0,
     cachedInputPer1M: 0.1,
     outputPer1M: 10.0,
@@ -26,6 +30,11 @@ export const OPENAI_MODEL_PRICING_USD_PER_1M: Record<string, ModelPricing> = {
     inputPer1M: 0.2,
     cachedInputPer1M: 0.02,
     outputPer1M: 1.2,
+  },
+  'gpt-6-luna': {
+    inputPer1M: 0.1,
+    cachedInputPer1M: 0.01,
+    outputPer1M: 0.5,
   },
   'gpt-5.6-terra': {
     inputPer1M: 2.0,

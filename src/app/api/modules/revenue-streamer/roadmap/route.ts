@@ -10,6 +10,11 @@ import {
   updateSessionFields,
 } from '@/lib/revenue-streamer/persist'
 import { roadmapSchema } from '@/lib/revenue-streamer/validate'
+import {
+  hashRoadmapInput,
+  readCachedRoadmap,
+  writeCachedRoadmap,
+} from '@/lib/revenue-streamer/rs-session-cache'
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -39,7 +44,22 @@ export async function POST(request: Request) {
     const goalMonths =
       body.goalMonths !== undefined ? body.goalMonths : exercise.session.goal_months
 
-    const roadmap = await buildRevenueRoadmap(selected, ctx, goalRevenue, goalMonths)
+    const inputHash = hashRoadmapInput(body.streamIds, goalRevenue, goalMonths, selected)
+    const snapshot = exercise.session.context_snapshot ?? null
+
+    let fromCache = false
+    let roadmap = body.forceRefresh === true ? null : readCachedRoadmap(snapshot, inputHash)
+
+    if (roadmap) {
+      fromCache = true
+    } else {
+      roadmap = await buildRevenueRoadmap(selected, ctx, goalRevenue, goalMonths, {
+        userId: user.id,
+        route: '/api/modules/revenue-streamer/roadmap',
+      })
+    }
+
+    const nextSnapshot = writeCachedRoadmap(snapshot, inputHash, roadmap)
 
     const patches = roadmap.segments.map((seg) => ({
       id: seg.stream_id,
@@ -53,6 +73,7 @@ export async function POST(request: Request) {
       goal_revenue_usd: goalRevenue,
       goal_months: goalMonths,
       status: 'goals',
+      context_snapshot: nextSnapshot,
     })
 
     const refreshed = await loadExercise(supabase, user.id, body.sessionId)
@@ -60,6 +81,7 @@ export async function POST(request: Request) {
       session: refreshed?.session,
       streams: refreshed?.streams ?? [],
       roadmap,
+      fromCache,
     })
   } catch (error) {
     console.error('Revenue Streamer roadmap:', error)

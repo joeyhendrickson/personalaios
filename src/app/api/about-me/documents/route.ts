@@ -13,12 +13,10 @@ import {
   parseUploadedSampleContent,
 } from '@/lib/about-me/parse'
 import { deleteAboutMeCorpusForDocument, syncAboutMeCorpusToPinecone } from '@/lib/about-me/sync'
-import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
+import { scheduleDebouncedUserContextRefresh } from '@/lib/ai-context/schedule-context-refresh'
 
 function scheduleContextRefresh(userId: string) {
-  void refreshUserContextCache(userId).catch((err) =>
-    console.error('[about-me/documents] context cache refresh failed', err)
-  )
+  scheduleDebouncedUserContextRefresh(userId, '/api/about-me/documents')
 }
 
 async function requireUser() {

@@ -40,11 +40,14 @@ export const saveSessionSchema = z.object({
 export const analyzeSchema = z.object({
   sessionId: z.string().uuid(),
   streamText: z.string().trim().min(40).max(50000),
+  /** When true, skip session cache and call the model again. */
+  forceRefresh: z.boolean().optional(),
 })
 
 export const streamPlanSchema = z.object({
   sessionId: z.string().uuid(),
   streamId: z.string().uuid(),
+  forceRefresh: z.boolean().optional(),
 })
 
 export const roadmapSchema = z.object({
@@ -52,11 +55,13 @@ export const roadmapSchema = z.object({
   goalRevenueUsd: z.number().min(0).max(1_000_000_000).nullable().optional(),
   goalMonths: z.number().int().min(1).max(120).nullable().optional(),
   streamIds: z.array(z.string().uuid()).min(1).max(40),
+  forceRefresh: z.boolean().optional(),
 })
 
 export const detailedPlanSchema = z.object({
   sessionId: z.string().uuid(),
   streamIds: z.array(z.string().uuid()).max(40).optional(),
+  forceRefresh: z.boolean().optional(),
 })
 
 export const commitSchema = z.object({

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { PlaidService } from '@/lib/plaid'
 import { decrypt } from '@/lib/crypto'
-import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
+import { scheduleDebouncedUserContextRefresh } from '@/lib/ai-context/schedule-context-refresh'
+import { recordNetWorthSnapshot } from '@/lib/budget/net-worth-snapshot'
 
 export async function POST(request: NextRequest) {
   try {
@@ -307,14 +308,15 @@ export async function POST(request: NextRequest) {
       // Continue - transactions were already synced successfully
     }
 
+    void recordNetWorthSnapshot(supabase, user.id, 'plaid_sync').catch((err) => {
+      console.warn('[plaid_sync] net worth snapshot failed:', err)
+    })
+
     if (transactionsToInsert.length > 0 || transactionsToUpdate.length > 0) {
-      void refreshUserContextCache(user.id, {
-        route: '/api/modules/budget-optimizer/plaid/sync-transactions',
-        trigger: 'manual',
-        forceIfOlderThanMinutes: 15,
-      }).catch((error) => {
-        console.warn('[BudgetSync] Advisor context refresh failed:', error)
-      })
+      scheduleDebouncedUserContextRefresh(
+        user.id,
+        '/api/modules/budget-optimizer/plaid/sync-transactions'
+      )
     }
 
     return NextResponse.json({

@@ -3,6 +3,8 @@ import 'server-only'
 import { generateText } from 'ai'
 import { z } from 'zod'
 import { defaultOpenaiModel } from '@/lib/ai/default-openai-model'
+import { logAfterVercelSdkCall } from '@/lib/ai/usage-logger'
+import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import type { RsLifeContext, RsRoadmap, RsStream } from './types'
 import { formatContextForPrompt } from './context'
 
@@ -80,10 +82,12 @@ export async function buildRevenueRoadmap(
   streams: RsStream[],
   ctx: RsLifeContext,
   goalRevenueUsd: number | null,
-  goalMonths: number | null
+  goalMonths: number | null,
+  logCtx?: { userId: string; route: string }
 ): Promise<RsRoadmap> {
   const fallback = fallbackRoadmap(streams, goalRevenueUsd, goalMonths)
   if (!process.env.OPENAI_API_KEY?.trim()) return fallback
+  const startMs = Date.now()
 
   const streamBrief = streams
     .map(
@@ -114,11 +118,24 @@ Rules:
 Return JSON only.`
 
   try {
-    const { text } = await generateText({
+    const result = await generateText({
       model: defaultOpenaiModel(),
       prompt,
-      temperature: 0.3,
+      maxOutputTokens: 2400,
     })
+    const { text } = result
+    if (logCtx) {
+      await logAfterVercelSdkCall({
+        startMs,
+        userId: logCtx.userId,
+        module: 'revenue-streamer',
+        action: 'roadmap',
+        route: logCtx.route,
+        model: resolveOpenAIModelId(),
+        description: 'Gantt revenue roadmap',
+        result,
+      })
+    }
     const jsonStart = text.indexOf('{')
     const jsonEnd = text.lastIndexOf('}')
     const parsed = roadmapSchema.parse(JSON.parse(text.slice(jsonStart, jsonEnd + 1)))

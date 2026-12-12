@@ -1,0 +1,32 @@
+---
+description: Prevent runaway OpenAI token use in LifeStacks stacks and API routes
+alwaysApply: true
+---
+
+# Token efficiency (mandatory)
+
+Before implementing or shipping any AI feature, read `docs/internal/LESSONS_LEARNED_TOKEN_USE.md`.
+
+## Model
+
+- Default chat/analysis: **`gpt-6-luna`** (`resolveOpenAIModelId()`). Do not default to Sol models.
+- Realtime and image models stay on their dedicated resolvers.
+
+## Every new generative flow
+
+1. **Single primary LLM call** with bounded schema/output; optional user-triggered refine only.
+2. **Session cache** using `src/lib/ai/session-cache.ts` (input hash → store on session/`context_snapshot`).
+3. **`maxOutputTokens`** on all `generateText` / `generateObject` calls.
+4. **`forceRefresh`** flag on POST bodies where users can repeat actions.
+5. **`logAfterVercelSdkCall`** (or `logAIUsage`) on every OpenAI path.
+
+## Forbidden patterns
+
+- Chained 3+ LLM steps for one button click without per-step cache.
+- `refreshUserContextCache` on save/sync without `forceIfOlderThanMinutes`.
+- Sending full module JSON or 45k+ char blobs when a capped excerpt suffices.
+- Running LLM before validating input / session ownership / idempotent cache check.
+
+## Pre-Vercel
+
+Run `npm run verify:token-efficiency` and fix failures before merge/deploy.

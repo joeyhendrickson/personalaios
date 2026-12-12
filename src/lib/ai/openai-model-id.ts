@@ -1,6 +1,6 @@
 /**
  * Default OpenAI model for all generative / predictive text (chat, analysis, forecasts):
- * `gpt-6.1-sol`. Override with env **`OPENAI_MODEL`**.
+ * `gpt-6-luna` (token-efficient). Override with env **`OPENAI_MODEL`**.
  *
  * Spoken chat (mic / TTS) uses **`gpt-realtime-2.1`**.
  * All image generation and edits use **`gpt-image-2.5-sunburst`**.
@@ -13,9 +13,11 @@
  * Sol rejects custom `temperature` / `top_p` and Chat Completions `max_tokens`.
  * `createOpenAIClient` and `defaultOpenaiModel` strip or rewrite those fields.
  */
-export const OPENAI_DEFAULT_CHAT_MODEL_ID = 'gpt-6.1-sol' as const
-/** Revenue Streamer extract / verify / branch pipeline — override with REVENUE_STREAMER_MODEL. */
-export const REVENUE_STREAMER_ANALYZE_MODEL_ID = 'gpt-6.2-sol' as const
+import { TOKEN_EFFICIENT_DEFAULT_MODEL_ID } from '@/lib/ai/token-efficiency-constants'
+
+export const OPENAI_DEFAULT_CHAT_MODEL_ID = TOKEN_EFFICIENT_DEFAULT_MODEL_ID
+/** Revenue Streamer — override with REVENUE_STREAMER_MODEL only if needed. */
+export const REVENUE_STREAMER_ANALYZE_MODEL_ID = OPENAI_DEFAULT_CHAT_MODEL_ID
 export const OPENAI_FALLBACK_CHAT_MODEL_ID = OPENAI_DEFAULT_CHAT_MODEL_ID
 export const OPENAI_REALTIME_MODEL_ID = 'gpt-realtime-2.1' as const
 export const OPENAI_IMAGE_MODEL_ID = 'gpt-image-2.5-sunburst' as const

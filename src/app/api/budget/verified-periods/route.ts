@@ -4,7 +4,7 @@ import {
   buildVerifiedPeriodSummary,
   fingerprintTransactionSet,
 } from '@/lib/budget/verified-period-cache'
-import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
+import { scheduleDebouncedUserContextRefresh } from '@/lib/ai-context/schedule-context-refresh'
 
 async function fetchTransactionsInRange(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -167,12 +167,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    void refreshUserContextCache(user.id, {
-      route: '/api/budget/verified-periods',
-      trigger: 'manual',
-    }).catch((error) => {
-      console.warn('[VerifiedPeriod] Advisor context refresh failed:', error)
-    })
+    scheduleDebouncedUserContextRefresh(user.id, '/api/budget/verified-periods')
 
     return NextResponse.json({
       success: true,

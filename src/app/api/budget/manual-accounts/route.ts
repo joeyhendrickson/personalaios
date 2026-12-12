@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { recordNetWorthSnapshot } from '@/lib/budget/net-worth-snapshot'
 
 export async function GET() {
   try {
@@ -97,6 +98,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    void recordNetWorthSnapshot(supabase, user.id, 'manual_account_create').catch((err) => {
+      console.warn('[manual_account] net worth snapshot failed:', err)
+    })
+
     return NextResponse.json({
       success: true,
       account,
@@ -174,6 +179,10 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'Account not found' }, { status: 404 })
     }
 
+    void recordNetWorthSnapshot(supabase, user.id, 'manual_account_update').catch((err) => {
+      console.warn('[manual_account] net worth snapshot failed:', err)
+    })
+
     return NextResponse.json({
       success: true,
       account,
@@ -226,6 +235,10 @@ export async function DELETE(request: NextRequest) {
         { status: 500 }
       )
     }
+
+    void recordNetWorthSnapshot(supabase, user.id, 'manual_account_delete').catch((err) => {
+      console.warn('[manual_account] net worth snapshot failed:', err)
+    })
 
     return NextResponse.json({
       success: true,

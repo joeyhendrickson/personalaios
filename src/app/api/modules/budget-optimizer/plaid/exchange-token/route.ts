@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { PlaidService } from '@/lib/plaid'
+import { recordNetWorthSnapshot } from '@/lib/budget/net-worth-snapshot'
 import { encrypt } from '@/lib/crypto'
 
 export async function POST(request: NextRequest) {
@@ -268,6 +269,10 @@ export async function POST(request: NextRequest) {
       console.error('Error creating default categories:', categoriesError)
       // Don't fail the request for this, just log it
     }
+
+    void recordNetWorthSnapshot(supabase, user.id, 'plaid_connect').catch((err) => {
+      console.warn('[plaid_connect] net worth snapshot failed:', err)
+    })
 
     return NextResponse.json({
       success: true,

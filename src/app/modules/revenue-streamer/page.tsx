@@ -175,8 +175,8 @@ const STEP_META: Record<RsStep, { label: string; title: string; hint: string }> 
   },
   streams: {
     label: 'Streams',
-    title: 'Revenue streams & branches',
-    hint: 'Review what you named plus AI-suggested branches. Open a stream for a tailored action plan.',
+    title: 'Revenue streams (prioritized)',
+    hint: 'Review merged streams with ballpark revenue and priority. Open a stream for a compact action plan.',
   },
   goals: {
     label: 'Goals',
@@ -691,6 +691,9 @@ function RevenueStreamerContent() {
   const [planLoadingId, setPlanLoadingId] = useState<string | null>(null)
   const [detailedPlan, setDetailedPlan] = useState<RsDetailedPlan | null>(null)
   const [roadmap, setRoadmap] = useState<RsRoadmap | null>(null)
+  const [portfolioSummary, setPortfolioSummary] = useState<string | null>(null)
+  const [analyzeFromCache, setAnalyzeFromCache] = useState(false)
+  const [forceFreshAnalyze, setForceFreshAnalyze] = useState(false)
   const startedRef = useRef<number | null>(null)
 
   const step = session?.status ?? 'write'
@@ -729,6 +732,10 @@ function RevenueStreamerContent() {
         setGoalMonths(data.session.goal_months != null ? String(data.session.goal_months) : '12')
         setDetailedPlan(data.session.detailed_plan ?? null)
         setRoadmap(data.session.roadmap ?? null)
+        const snap = data.session.context_snapshot as Record<string, unknown> | null | undefined
+        const summary =
+          typeof snap?.portfolio_summary === 'string' ? snap.portfolio_summary.trim() : ''
+        setPortfolioSummary(summary || null)
         syncSessionUrl(data.session.id)
       }
     },
@@ -878,12 +885,17 @@ function RevenueStreamerContent() {
       const res = await fetch(`/api/modules/${MODULE_ID}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: active.id, streamText: text }),
+        body: JSON.stringify({
+          sessionId: active.id,
+          streamText: text,
+          forceRefresh: forceFreshAnalyze,
+        }),
       })
       const data = (await res.json().catch(() => ({}))) as {
         error?: string
         session?: RsSession
         streams?: RsStream[]
+        analyze?: { fromCache?: boolean; portfolioSummary?: string; modelId?: string }
       }
       if (!res.ok) {
         throw new Error(
@@ -897,6 +909,11 @@ function RevenueStreamerContent() {
         throw new Error('Analysis returned no session data.')
       }
       applyPayload({ session: data.session, streams: data.streams })
+      if (data.analyze?.portfolioSummary) {
+        setPortfolioSummary(data.analyze.portfolioSummary)
+      }
+      setAnalyzeFromCache(data.analyze?.fromCache === true)
+      if (forceFreshAnalyze) setForceFreshAnalyze(false)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Analysis failed'
@@ -1295,6 +1312,18 @@ function RevenueStreamerContent() {
                 value={streamText}
                 onChange={(e) => setStreamText(e.target.value)}
               />
+              <label className="flex items-start gap-2 text-sm text-gray-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-1 rounded border-gray-300"
+                  checked={forceFreshAnalyze}
+                  onChange={(e) => setForceFreshAnalyze(e.target.checked)}
+                />
+                <span>
+                  Force fresh AI run (skip session cache). Leave off to reuse results when your
+                  write-up unchanged — free, instant.
+                </span>
+              </label>
               <button
                 type="button"
                 disabled={busy}
@@ -1313,10 +1342,20 @@ function RevenueStreamerContent() {
 
           {step === 'streams' && (
             <div className="mt-4 space-y-4">
+              {analyzeFromCache && (
+                <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                  Served from session cache (same text) — no API tokens used.
+                </p>
+              )}
+              {portfolioSummary && (
+                <p className="text-sm text-gray-800 bg-slate-50 border border-slate-200 rounded-xl p-4 leading-relaxed">
+                  {portfolioSummary}
+                </p>
+              )}
               <p className="text-xs text-gray-500">
-                Extracted with <span className="font-medium">gpt-6.2-sol</span> (table → verify →
-                branch expansion). Edit titles, descriptions, and monthly estimates below (saved on
-                blur). Value scores update when monthly revenue changes.
+                One strategic pass with <span className="font-medium">gpt-6-luna</span> on your
+                write-up (not full Advisor profile). Optional short goals/About snippet only. Re-run
+                Analyze with unchanged text to use cache; edit streams below (saved on blur).
               </p>
               {streamTree.roots.map((stream) => (
                 <StreamCard

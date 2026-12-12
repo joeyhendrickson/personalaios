@@ -1,13 +1,11 @@
 import 'server-only'
 
-import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
+import { scheduleDebouncedUserContextRefresh } from '@/lib/ai-context/schedule-context-refresh'
 
-/** Refresh advisor cache + Pinecone vectors after the user saves Revenue Streamer work. */
+/** Debounced advisor cache refresh — never run a full rebuild on every RS save. */
 export function scheduleRevenueStreamerRagSync(
   userId: string,
   route = '/api/modules/revenue-streamer'
 ): void {
-  void refreshUserContextCache(userId, { route, trigger: 'manual' }).catch((err) =>
-    console.error('[revenue-streamer] advisor RAG refresh failed', err)
-  )
+  scheduleDebouncedUserContextRefresh(userId, route)
 }

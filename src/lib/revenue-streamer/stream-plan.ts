@@ -3,6 +3,8 @@ import 'server-only'
 import { generateText } from 'ai'
 import { z } from 'zod'
 import { defaultOpenaiModel } from '@/lib/ai/default-openai-model'
+import { logAfterVercelSdkCall } from '@/lib/ai/usage-logger'
+import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import type { RsLifeContext, RsStream, RsStreamActionPlan } from './types'
 import { formatContextForPrompt } from './context'
 
@@ -67,10 +69,12 @@ function fallbackPlan(stream: RsStream, ctx: RsLifeContext): RsStreamActionPlan 
 export async function generateStreamActionPlan(
   stream: RsStream,
   streamText: string,
-  ctx: RsLifeContext
+  ctx: RsLifeContext,
+  logCtx?: { userId: string; route: string }
 ): Promise<RsStreamActionPlan> {
   const fallback = fallbackPlan(stream, ctx)
   if (!process.env.OPENAI_API_KEY?.trim()) return fallback
+  const startMs = Date.now()
 
   const prompt = `Create a MINIMAL action plan (not a playbook) for this revenue stream.
 
@@ -93,11 +97,24 @@ FOCUS STREAM: ${stream.title} — ${stream.description}
 Return JSON only.`
 
   try {
-    const { text } = await generateText({
+    const result = await generateText({
       model: defaultOpenaiModel(),
       prompt,
-      temperature: 0.4,
+      maxOutputTokens: 900,
     })
+    const { text } = result
+    if (logCtx) {
+      await logAfterVercelSdkCall({
+        startMs,
+        userId: logCtx.userId,
+        module: 'revenue-streamer',
+        action: 'stream-plan',
+        route: logCtx.route,
+        model: resolveOpenAIModelId(),
+        description: `Action plan for stream "${stream.title}"`,
+        result,
+      })
+    }
     const jsonStart = text.indexOf('{')
     const jsonEnd = text.lastIndexOf('}')
     const parsed = planSchema.parse(JSON.parse(text.slice(jsonStart, jsonEnd + 1)))

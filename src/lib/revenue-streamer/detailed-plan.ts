@@ -3,6 +3,8 @@ import 'server-only'
 import { generateText } from 'ai'
 import { z } from 'zod'
 import { defaultOpenaiModel } from '@/lib/ai/default-openai-model'
+import { logAfterVercelSdkCall } from '@/lib/ai/usage-logger'
+import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
 import type { RsDetailedPlan, RsLifeContext, RsRoadmap, RsSession, RsStream } from './types'
 import { formatContextForPrompt } from './context'
 
@@ -51,10 +53,12 @@ export async function generateDetailedPlan(
   session: RsSession,
   streams: RsStream[],
   ctx: RsLifeContext,
-  roadmap: RsRoadmap | null
+  roadmap: RsRoadmap | null,
+  logCtx?: { userId: string; route: string }
 ): Promise<RsDetailedPlan> {
   const fallback = fallbackDetailedPlan(session, streams, roadmap)
   if (!process.env.OPENAI_API_KEY?.trim()) return fallback
+  const startMs = Date.now()
 
   const streamBlock = streams
     .map((s) => {
@@ -80,11 +84,24 @@ Return JSON: title, executive_summary, actions[] with due_week aligned to roadma
 Each action must reference stream_id UUID exactly.`
 
   try {
-    const { text } = await generateText({
+    const result = await generateText({
       model: defaultOpenaiModel(),
       prompt,
-      temperature: 0.35,
+      maxOutputTokens: 3600,
     })
+    const { text } = result
+    if (logCtx) {
+      await logAfterVercelSdkCall({
+        startMs,
+        userId: logCtx.userId,
+        module: 'revenue-streamer',
+        action: 'detailed-plan',
+        route: logCtx.route,
+        model: resolveOpenAIModelId(),
+        description: 'Consolidated Revenue Streamer execution plan',
+        result,
+      })
+    }
     const jsonStart = text.indexOf('{')
     const jsonEnd = text.lastIndexOf('}')
     const parsed = detailSchema.parse(JSON.parse(text.slice(jsonStart, jsonEnd + 1)))

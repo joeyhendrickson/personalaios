@@ -117,6 +117,22 @@ export type RsExercisePayload = {
   streams: RsStream[]
 }
 
+export type AnalyzeStreamDraft = {
+  title: string
+  description: string
+  kind: RsStreamKind
+  source: RsStreamSource
+  parent_title: string | null
+  difficulty: number
+  probability: number
+  value_score: number
+  estimated_months: number
+  estimated_monthly_revenue_usd: number
+  rationale: string
+  cluster?: string | null
+  priority_rank?: number | null
+}
+
 export type RsLifeContext = {
   goals: {
     id: string

@@ -95,3 +95,41 @@ export function computeStreamScores(input: StreamScoreInput, ctx: RsLifeContext)
 export function rankCompositeScore(scores: StreamScores): number {
   return scores.value_score * scores.probability - scores.difficulty * 0.55
 }
+
+/** Blend deterministic scores with model priority / hints from strategic analyze. */
+export function scoresWithModelHints(
+  base: StreamScores,
+  hints: {
+    priorityRank: number
+    streamCount: number
+    difficultyHint?: number
+    probabilityHint?: number
+    fitNote?: string
+    cluster?: string
+  }
+): StreamScores {
+  const difficulty =
+    hints.difficultyHint != null ? clampScore(hints.difficultyHint) : base.difficulty
+  const probability =
+    hints.probabilityHint != null ? clampScore(hints.probabilityHint) : base.probability
+
+  const rankBoost = Math.max(0, hints.streamCount - hints.priorityRank)
+  const value_score = clampScore(base.value_score + Math.min(2, rankBoost * 0.25))
+
+  const parts = [
+    hints.fitNote?.trim(),
+    hints.cluster ? `Cluster: ${hints.cluster}.` : null,
+    `Priority #${hints.priorityRank} of ${hints.streamCount}.`,
+    `Value ${value_score}/10.`,
+    `Likelihood ${probability}/10.`,
+    `Difficulty ${difficulty}/10.`,
+  ].filter(Boolean)
+
+  return {
+    difficulty,
+    probability,
+    value_score,
+    estimated_months: base.estimated_months,
+    rationale: parts.join(' '),
+  }
+}

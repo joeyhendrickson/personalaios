@@ -13,7 +13,7 @@ import {
 } from '@/lib/google-health'
 import { computeContextualEnergyLevel } from '@/lib/fitness/contextual-energy'
 import { normalizeBiometricRow } from '@/lib/fitness/normalize-biometrics'
-import { refreshUserContextCache } from '@/lib/ai-context/cache-generator'
+import { scheduleDebouncedUserContextRefresh } from '@/lib/ai-context/schedule-context-refresh'
 import { localDateString } from '@/lib/fitness/snapshot-daily-energy'
 import { addDaysToYmd, dateFromYmd } from '@/lib/fitness/timezone-dates'
 
@@ -366,12 +366,7 @@ export async function POST() {
       })
     }
 
-    void refreshUserContextCache(user.id, {
-      route: '/api/fitness/google-health/sync',
-      trigger: 'manual',
-    }).catch((error) => {
-      console.warn('[GoogleHealthSync] Advisor context refresh failed:', error)
-    })
+    scheduleDebouncedUserContextRefresh(user.id, '/api/fitness/google-health/sync')
 
     return NextResponse.json({
       ok: true,

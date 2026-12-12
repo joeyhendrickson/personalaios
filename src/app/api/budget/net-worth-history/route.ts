@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { buildNetWorthSeries } from '@/lib/budget/net-worth-series'
+import {
+  loadNetWorthSnapshots,
+  mergeNetWorthWithSnapshots,
+  recordNetWorthSnapshot,
+} from '@/lib/budget/net-worth-snapshot'
 
 /**
  * GET — Estimated net worth over time from current balances + posted transactions.
@@ -108,7 +113,7 @@ export async function GET() {
 
     const today = new Date().toISOString().slice(0, 10)
 
-    const points = buildNetWorthSeries({
+    const estimated = buildNetWorthSeries({
       accounts: bankAccounts,
       transactions,
       firstConnectionDate: firstConnectionDate || today,
@@ -116,13 +121,18 @@ export async function GET() {
       manualAccounts: manualAccounts || [],
     })
 
+    await recordNetWorthSnapshot(supabase, user.id, 'chart_load')
+    const snapshots = await loadNetWorthSnapshots(supabase, user.id)
+    const points = mergeNetWorthWithSnapshots(estimated, snapshots)
+
     return NextResponse.json({
       success: true,
       first_connection_date: firstConnectionDate,
       today,
       points,
+      snapshot_count: snapshots.length,
       disclaimer:
-        'Estimated from current balances and posted transactions in this app. Early dates may be less accurate if historical transactions were not fully synced.',
+        'Recorded when you sync banks or update accounts; earlier dates may use transaction estimates when snapshots are not available.',
     })
   } catch (error: unknown) {
     console.error('GET /api/budget/net-worth-history:', error)
