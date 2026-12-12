@@ -31,11 +31,6 @@ export const OPENAI_MODEL_PRICING_USD_PER_1M: Record<string, ModelPricing> = {
     cachedInputPer1M: 0.02,
     outputPer1M: 1.2,
   },
-  'gpt-6-luna': {
-    inputPer1M: 0.1,
-    cachedInputPer1M: 0.01,
-    outputPer1M: 0.5,
-  },
   'gpt-5.6-terra': {
     inputPer1M: 2.0,
     cachedInputPer1M: 0.2,
