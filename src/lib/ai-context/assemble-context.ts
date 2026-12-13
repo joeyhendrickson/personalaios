@@ -288,6 +288,7 @@ async function assembleAIContextFromSources(
     preferLiveIfStale,
     filterModulesByQuestion,
     modulePriority,
+    contextAdjustments,
     parsedAdjustments,
     supabase,
     skipRag,
