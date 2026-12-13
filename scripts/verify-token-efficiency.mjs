@@ -95,7 +95,13 @@ for (const file of srcFiles) {
   }
 }
 
-// 7) Lessons doc present
+// 7) Advisor chat output cap
+const chatRoute = read('src/app/api/chat/route.ts')
+if (!chatRoute.includes('maxOutputTokens')) {
+  fail('api/chat/route.ts must set maxOutputTokens on streamText')
+}
+
+// 8) Lessons doc present
 if (!fs.existsSync(path.join(root, 'docs/internal/LESSONS_LEARNED_TOKEN_USE.md'))) {
   fail('Missing docs/internal/LESSONS_LEARNED_TOKEN_USE.md')
 }

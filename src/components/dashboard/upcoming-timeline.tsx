@@ -17,8 +17,9 @@ export function UpcomingTimeline() {
   const [data, setData] = useState<TimelineResponse | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true
+    if (!silent) setLoading(true)
     try {
       const res = await fetch('/api/dashboard/timeline', { credentials: 'same-origin' })
       if (!res.ok) {
@@ -29,17 +30,19 @@ export function UpcomingTimeline() {
     } catch {
       setData(null)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     void load()
-    const refresh = () => void load()
+    const refresh = () => void load({ silent: true })
     window.addEventListener('dashboard-refreshed', refresh)
+    window.addEventListener('dashboard-data-loaded', refresh)
     window.addEventListener('tasks-refreshed', refresh)
     return () => {
       window.removeEventListener('dashboard-refreshed', refresh)
+      window.removeEventListener('dashboard-data-loaded', refresh)
       window.removeEventListener('tasks-refreshed', refresh)
     }
   }, [load])

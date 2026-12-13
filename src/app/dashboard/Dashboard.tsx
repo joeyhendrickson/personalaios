@@ -777,8 +777,9 @@ export default function Dashboard() {
       console.error('Error fetching dashboard data:', error)
     } finally {
       setLoading(false)
+      // Notify sibling widgets (timeline, glance) without re-entering fetchDashboardData.
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('dashboard-refreshed'))
+        window.dispatchEvent(new CustomEvent('dashboard-data-loaded'))
       }
     }
   }
@@ -917,6 +918,25 @@ export default function Dashboard() {
 
   const fetchStrategicRecommendations = async () => {
     try {
+      const cacheKey = user ? `ls-strategic-insight:${user.id}` : null
+      if (cacheKey && typeof sessionStorage !== 'undefined') {
+        const raw = sessionStorage.getItem(cacheKey)
+        if (raw) {
+          try {
+            const { savedAt, recommendation } = JSON.parse(raw) as {
+              savedAt: number
+              recommendation: typeof strategicRecommendation
+            }
+            if (recommendation && Date.now() - savedAt < 4 * 60 * 60 * 1000) {
+              setStrategicRecommendation(recommendation)
+              return
+            }
+          } catch {
+            sessionStorage.removeItem(cacheKey)
+          }
+        }
+      }
+
       console.log('Fetching strategic recommendations...')
       setStrategicLoading(true)
       const response = await fetch('/api/ai/project-goal-alignment', {
@@ -954,6 +974,12 @@ export default function Dashboard() {
             }
             console.log('Setting strategic recommendation:', recommendation)
             setStrategicRecommendation(recommendation)
+            if (cacheKey && typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem(
+                cacheKey,
+                JSON.stringify({ savedAt: Date.now(), recommendation })
+              )
+            }
           }
         }
       } else if (response.status === 401) {

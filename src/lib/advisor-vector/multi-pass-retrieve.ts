@@ -2,6 +2,7 @@ import 'server-only'
 
 import { embedText } from '@/lib/ai/embeddings'
 import { resolveOpenAIModelId } from '@/lib/ai/openai-model-id'
+import { ADVISOR_RAG_MAX_PASSES } from '@/lib/ai/token-efficiency-constants'
 import { queryAdvisorVectors } from './client'
 import { DEFAULT_TOP_K, STRONG_MATCH_SCORE } from './config'
 import type { AdvisorRetrievedChunk, AdvisorVectorRetrieveResult } from './types'
@@ -65,7 +66,7 @@ async function retrieveAdvisorEvidenceMultiPassUnsafe(
   },
   startTime: number
 ): Promise<MultiPassRetrievalResult> {
-  const maxPasses = input.maxPasses ?? 3
+  const maxPasses = input.maxPasses ?? ADVISOR_RAG_MAX_PASSES
   const confidenceThreshold = input.confidenceThreshold ?? 0.8
 
   const passes: RetrievalPass[] = []

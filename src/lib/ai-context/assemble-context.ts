@@ -227,6 +227,7 @@ export async function assembleAIContext(
     filterModulesByQuestion = true,
     modulePriority: optionModulePriority,
     contextAdjustments,
+    skipRag = false,
   } = options
 
   let parsedAdjustments: ReturnType<typeof parseContextAdjustments>
@@ -259,6 +260,7 @@ export async function assembleAIContext(
       contextAdjustments,
       parsedAdjustments,
       supabase,
+      skipRag,
     })
   } catch (error) {
     console.error('[Advisor] Context assembly failed; using minimal context:', error)
@@ -277,6 +279,7 @@ async function assembleAIContextFromSources(
     contextAdjustments: AssembleContextOptions['contextAdjustments']
     parsedAdjustments: ReturnType<typeof parseContextAdjustments>
     supabase: Awaited<ReturnType<typeof createClient>>
+    skipRag: boolean
   }
 ): Promise<AssembledContext> {
   const {
@@ -285,9 +288,9 @@ async function assembleAIContextFromSources(
     preferLiveIfStale,
     filterModulesByQuestion,
     modulePriority,
-    contextAdjustments,
     parsedAdjustments,
     supabase,
+    skipRag,
   } = options
 
   let usedCache = false
@@ -488,7 +491,7 @@ async function assembleAIContextFromSources(
     indexFresh: false,
   }
 
-  if (lastUserMessage) {
+  if (lastUserMessage && !skipRag) {
     try {
       retrieval = await retrieveAdvisorEvidenceSmart({
         userId,

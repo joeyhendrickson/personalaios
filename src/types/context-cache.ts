@@ -147,6 +147,8 @@ export interface AssembleContextOptions {
   modulePriority?: string[]
   /** User adjustment note from Evidence tab */
   contextAdjustments?: string
+  /** Skip Pinecone RAG for short/trivial turns (saves embed + optional refine LLM calls). */
+  skipRag?: boolean
 }
 
 export interface AssembledContext {

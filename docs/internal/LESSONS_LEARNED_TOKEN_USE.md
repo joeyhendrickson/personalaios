@@ -30,6 +30,17 @@ npm run type-check
 
 Fix all failures. Review diff for: new loops calling OpenAI, missing cache, missing `maxOutputTokens`, `refreshUserContextCache` without debounce, hardcoded `gpt-6.1-sol` / `gpt-6.2-sol`.
 
+## Advisor chat (`/api/chat`)
+
+- Model: **`gpt-6-luna`** via `defaultOpenaiModel()`.
+- **Stable system prefix** in `advisor-static-instructions.ts`; user context appended after (prompt-cache friendly).
+- **Truncate history**: `truncateAdvisorMessages` (24 messages / 14k chars).
+- **`maxOutputTokens`**: 900 default, 2000 when user asks for more detail.
+- **Skip RAG** on trivial/short replies (`shouldSkipAdvisorRag`) — no embed/refine LLM.
+- **Context cap**: `MAX_ADVISOR_SYSTEM_CONTEXT_CHARS` (36k). Multi-pass RAG ≤ 2 passes.
+- Opening Advisor triggers context refresh at most **once per 24h** (`advisor_open`).
+- Hidden cost: `runAboutMeAdvisorTurn` after each reply (rare extra LLM on Myers-Briggs unlock); dashboard `project-goal-alignment` is a separate LLM on load — cache client-side if re-fetching.
+
 ## References
 
 - `src/lib/ai/token-efficiency-constants.ts`
