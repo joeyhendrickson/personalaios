@@ -226,18 +226,21 @@ export async function commitOnboardingPlan(
 
     if (item.type === 'create_gratitude_starter') {
       const today = new Date().toISOString().split('T')[0]
-      const { error } = await supabase.from('gratitude_journal_entries').upsert(
-        {
-          user_id: userId,
-          entry_date: today,
-          gratitude_items: item.gratitude_items,
-          reflection: item.reflection ?? 'Starter entry from Dream Catcher — edit anytime.',
-          mood_rating: null,
-        },
-        { onConflict: 'user_id,entry_date' }
-      )
+      const { data: added, error } = await supabase
+        .from('gratitude_journal_entries')
+        .upsert(
+          {
+            user_id: userId,
+            entry_date: today,
+            gratitude_items: item.gratitude_items,
+            reflection: item.reflection ?? 'Starter entry from Dream Catcher — edit anytime.',
+            mood_rating: null,
+          },
+          { onConflict: 'user_id,entry_date', ignoreDuplicates: true }
+        )
+        .select('entry_date')
       if (error) errors.push(`gratitude: ${error.message}`)
-      else counts.gratitude_added++
+      else counts.gratitude_added += added?.length ?? 0
     }
 
     if (item.type === 'create_relationship') {

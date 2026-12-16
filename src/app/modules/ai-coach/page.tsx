@@ -39,6 +39,9 @@ import {
   Flame,
 } from 'lucide-react'
 import { resolveLifeHackModule, type ResolvedModuleRecommendation } from '@/lib/life-hacks/catalog'
+import { MAX_FOLLOW_UP_ACTION_LENGTH, parseFollowUpAction } from '@/lib/life-coach/follow-up-action'
+
+const FOLLOW_UP_URL = '/api/ai/life-coach/follow-up'
 
 interface ChatMessage {
   id: string
@@ -162,11 +165,92 @@ export default function AICoachModule() {
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(true)
   const [continuousMode, setContinuousMode] = useState(false)
   const [isListening, setIsListening] = useState(false)
+  const [followUp, setFollowUp] = useState<string | null>(null)
+  const [followUpDraft, setFollowUpDraft] = useState<string | null>(null)
+  const [followUpLoading, setFollowUpLoading] = useState(true)
+  const [followUpLoaded, setFollowUpLoaded] = useState(false)
+  const [followUpSaving, setFollowUpSaving] = useState(false)
+  const [followUpError, setFollowUpError] = useState('')
+  const [followUpNotice, setFollowUpNotice] = useState('')
+  const followUpInputRef = useRef<HTMLTextAreaElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const currentAudioRef = useRef<HTMLAudioElement | null>(null)
   const recognitionRef = useRef<any>(null)
   const speechTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const lastSpeechTimeRef = useRef<number>(0)
+
+  const loadFollowUp = async (signal?: AbortSignal) => {
+    setFollowUpLoading(true)
+    setFollowUpError('')
+    try {
+      const response = await fetch(FOLLOW_UP_URL, { signal })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error)
+      if (signal?.aborted) return
+      setFollowUp(parseFollowUpAction(data.action))
+      setFollowUpLoaded(true)
+    } catch (error) {
+      if (!signal?.aborted) {
+        setFollowUpError(
+          error instanceof Error && error.message
+            ? error.message
+            : 'Could not load your follow-up action.'
+        )
+      }
+    } finally {
+      if (!signal?.aborted) setFollowUpLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadFollowUp(controller.signal)
+    return () => controller.abort()
+  }, [])
+
+  const isEditingFollowUp = followUpDraft !== null
+  useEffect(() => {
+    if (isEditingFollowUp) followUpInputRef.current?.focus()
+  }, [isEditingFollowUp])
+
+  const editFollowUp = (text: string) => {
+    setFollowUpDraft(text)
+    setFollowUpNotice('')
+    setFollowUpError('')
+    followUpInputRef.current?.focus()
+  }
+
+  const updateFollowUp = async (action: string | null) => {
+    if (followUpSaving || !followUpLoaded) return
+    setFollowUpSaving(true)
+    setFollowUpError('')
+    setFollowUpNotice('')
+    try {
+      const response = await fetch(
+        FOLLOW_UP_URL,
+        action === null
+          ? { method: 'DELETE' }
+          : {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action }),
+            }
+      )
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error)
+      setFollowUp(parseFollowUpAction(data.action))
+      setFollowUpDraft(null)
+      setFollowUpNotice(action === null ? 'Action dropped.' : 'Action saved for your next visit.')
+    } catch (error) {
+      setFollowUpError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Could not update your follow-up action.'
+      )
+    } finally {
+      setFollowUpSaving(false)
+    }
+  }
 
   // Initialize speech recognition for continuous mode
   useEffect(() => {
@@ -579,6 +663,132 @@ export default function AICoachModule() {
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Chat Interface */}
           <div className="lg:col-span-3">
+            <section
+              aria-labelledby="coach-follow-up"
+              className="mb-4 rounded-lg border border-purple-200 bg-white p-4"
+            >
+              <h2 id="coach-follow-up" className="font-semibold text-gray-900">
+                Your follow-up action
+              </h2>
+              <p className="mt-1 text-sm text-gray-600">
+                Life Coach remembers one action you agree to. It never becomes a dashboard task.
+              </p>
+              {followUpLoading && (
+                <p role="status" className="mt-2 text-sm text-gray-600">
+                  Loading your action…
+                </p>
+              )}
+              {followUpError && (
+                <p role="alert" className="mt-2 text-sm text-red-700">
+                  {followUpError}
+                </p>
+              )}
+              {followUpNotice && (
+                <p role="status" className="mt-2 text-sm text-green-700">
+                  {followUpNotice}
+                </p>
+              )}
+              {!followUpLoaded && !followUpLoading && (
+                <button
+                  type="button"
+                  className="mt-2 text-sm text-purple-700 underline"
+                  onClick={() => void loadFollowUp()}
+                >
+                  Retry loading
+                </button>
+              )}
+              {followUpLoaded && (
+                <>
+                  {followUp && (
+                    <p className="mt-3 whitespace-pre-wrap break-words text-sm text-gray-900">
+                      <strong>Last agreed action:</strong> {followUp}
+                    </p>
+                  )}
+                  {followUpDraft !== null ? (
+                    <form
+                      className="mt-3 space-y-2"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        const action = parseFollowUpAction(followUpDraft)
+                        if (action) void updateFollowUp(action)
+                      }}
+                    >
+                      <label htmlFor="coach-action-text" className="block text-sm font-medium">
+                        What will you do next?
+                      </label>
+                      <textarea
+                        id="coach-action-text"
+                        ref={followUpInputRef}
+                        value={followUpDraft}
+                        onChange={(event) => setFollowUpDraft(event.target.value)}
+                        maxLength={MAX_FOLLOW_UP_ACTION_LENGTH}
+                        disabled={followUpSaving}
+                        rows={2}
+                        className="w-full rounded-md border border-gray-300 p-2 text-sm"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="submit"
+                          disabled={followUpSaving || !parseFollowUpAction(followUpDraft)}
+                          className="rounded-md bg-purple-700 px-3 py-2 text-sm text-white disabled:opacity-50"
+                        >
+                          {followUpSaving ? 'Saving…' : followUp ? 'Replace action' : 'Save action'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={followUpSaving}
+                          onClick={() => {
+                            setFollowUpDraft(null)
+                            setFollowUpError('')
+                          }}
+                          className="rounded-md border px-3 py-2 text-sm"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : followUp ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="rounded-md border px-3 py-2 text-sm"
+                        disabled={followUpSaving}
+                        onClick={() => {
+                          setFollowUpError('')
+                          setFollowUpNotice('Action kept for your next visit.')
+                        }}
+                      >
+                        Keep
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-md border px-3 py-2 text-sm"
+                        disabled={followUpSaving}
+                        onClick={() => editFollowUp(followUp)}
+                      >
+                        Revise
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-md border px-3 py-2 text-sm text-red-700"
+                        disabled={followUpSaving}
+                        onClick={() => void updateFollowUp(null)}
+                      >
+                        {followUpSaving ? 'Dropping…' : 'Drop'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mt-3 rounded-md border px-3 py-2 text-sm"
+                      onClick={() => editFollowUp('')}
+                    >
+                      Set an action
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
             <div className="bg-white rounded-lg border border-gray-200 h-[600px] flex flex-col">
               {/* Chat Header */}
               <div className="border-b border-gray-200 p-4">
@@ -737,6 +947,16 @@ export default function AICoachModule() {
                                     ✨ {advice.benefit}
                                   </span>
                                 </div>
+                                {followUpLoaded && parseFollowUpAction(advice.action) && (
+                                  <button
+                                    type="button"
+                                    disabled={followUpSaving}
+                                    onClick={() => editFollowUp(advice.action.trim())}
+                                    className="mt-2 text-xs font-medium text-purple-700 underline"
+                                  >
+                                    Choose as follow-up
+                                  </button>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -889,7 +1109,7 @@ export default function AICoachModule() {
                 <div className="bg-white rounded-lg border border-gray-200 p-4">
                   <h3 className="font-semibold mb-3 flex items-center">
                     <Target className="h-4 w-4 mr-2" />
-                    Your Action Items
+                    Suggested actions
                   </h3>
                   <div className="space-y-2">
                     {getActionableAdvice()

@@ -40,6 +40,7 @@ import {
   JOURNEY_BEATS,
   normalizeDreamCatcherPath,
   normalizeDreamCatcherPhase,
+  restoreDreamCatcherPhase,
   STREAMLINED_PHASES,
   type DreamCatcherPath,
 } from '@/lib/dream-catcher/streamlined-phases'
@@ -47,6 +48,7 @@ import { mergeAssessmentData, clampAssessmentData } from '@/lib/dream-catcher/as
 import { DREAM_CATCHER_LIMITS } from '@/lib/dream-catcher/plan-limits'
 import type { OnboardingPlan } from '@/lib/dream-catcher/generate-onboarding-plan'
 import type { DashboardPlanPreview } from '@/lib/dream-catcher/dashboard-plan-preview'
+import { reviewAssessmentKey } from '@/lib/dream-catcher/plan-review'
 import {
   buildPersonSummary,
   parsePersonSummary,
@@ -87,6 +89,7 @@ interface AssessmentData {
   vision_image_url?: string
   vision_image_source?: string
   intake_path?: DreamCatcherPath
+  session_source?: 'onboarding' | 'dream_catcher' | 'fear_catcher'
   life_plan_summary?: string
   person_summary?: PersonSummary
   goals_generated?: Array<{
@@ -145,6 +148,7 @@ function DreamCatcherModuleContent() {
   const searchParams = useSearchParams()
   const isNewUser = searchParams.get('newUser') === 'true'
   const sessionId = searchParams.get('sessionId')
+  const reviewSavedPlan = searchParams.get('review') === '1'
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputMessage, setInputMessage] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -156,8 +160,12 @@ function DreamCatcherModuleContent() {
   const [intakeQuestionIndex, setIntakeQuestionIndex] = useState(0)
   const [showResults, setShowResults] = useState(false)
   const [showConfirmation, setShowConfirmation] = useState(false)
-  const [dashboardPreview, setDashboardPreview] = useState<DashboardPlanPreview | null>(null)
-  const [pendingPlan, setPendingPlan] = useState<OnboardingPlan | null>(null)
+  const [reviewedPlan, setReviewedPlan] = useState<{
+    assessmentKey: string
+    preview: DashboardPlanPreview
+    plan: OnboardingPlan
+  } | null>(null)
+  const [isReviewOpen, setIsReviewOpen] = useState(false)
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [visionAccepted, setVisionAccepted] = useState(false)
@@ -173,6 +181,9 @@ function DreamCatcherModuleContent() {
   const [micPermissionError, setMicPermissionError] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const visionCanvasRef = useRef<HTMLDivElement>(null)
+  const reviewHeadingRef = useRef<HTMLHeadingElement>(null)
+  const previewRequestRef = useRef<AbortController | null>(null)
+  const committingRef = useRef(false)
   const recognitionRef = useRef<any>(null)
   const synthRef = useRef<SpeechSynthesis | null>(null)
   const currentAudioRef = useRef<HTMLAudioElement | null>(null)
@@ -498,19 +509,37 @@ function DreamCatcherModuleContent() {
   // Load saved session if sessionId is present
   useEffect(() => {
     if (sessionId) {
-      loadSavedSession(sessionId)
+      const controller = new AbortController()
+      void loadSavedSession(sessionId, controller.signal)
+      return () => {
+        controller.abort()
+        previewRequestRef.current?.abort()
+      }
     }
-  }, [sessionId])
+    return () => previewRequestRef.current?.abort()
+  }, [sessionId, reviewSavedPlan])
+
+  useEffect(() => {
+    if (isReviewOpen && reviewHeadingRef.current) {
+      reviewHeadingRef.current.focus()
+      reviewHeadingRef.current.scrollIntoView({ block: 'start' })
+    }
+  }, [isReviewOpen])
 
   // Load saved session function
-  const loadSavedSession = async (id: string) => {
+  const loadSavedSession = async (id: string, signal: AbortSignal) => {
     setIsLoadingSession(true)
+    setIsReviewOpen(false)
+    setReviewedPlan(null)
+    setIsLoadingPreview(false)
+    setPreviewError(null)
     try {
-      const response = await fetch(`/api/modules/dream-catcher/saved/${id}`)
+      const response = await fetch(`/api/modules/dream-catcher/saved/${id}`, { signal })
       if (!response.ok) {
         throw new Error('Failed to load saved session')
       }
       const data = await response.json()
+      if (signal.aborted) return
       const session = data.session
 
       if (session && session.assessment_data) {
@@ -525,18 +554,18 @@ function DreamCatcherModuleContent() {
 
         // Restore assessment data (but exclude conversation_messages from the main assessment data)
         const { conversation_messages, ...restoredAssessmentData } = session.assessment_data
-        setAssessmentData(clampAssessmentData(restoredAssessmentData) as AssessmentData)
+        const restored = clampAssessmentData(restoredAssessmentData) as AssessmentData
+        setAssessmentData(restored)
 
-        // Restore phase
-        if (session.assessment_data.current_phase) {
-          setCurrentPhase(
-            normalizeDreamCatcherPhase(session.assessment_data.current_phase) as typeof currentPhase
-          )
-        }
-
-        const restoredPhase = normalizeDreamCatcherPhase(
-          session.assessment_data.current_phase || 'intake'
+        // Legacy finished sessions can have goals but no phase metadata.
+        const hasGoals = Boolean(restored.goals_generated?.length)
+        const restoredPhase = restoreDreamCatcherPhase(
+          session.assessment_data.current_phase,
+          hasGoals
         )
+        setCurrentPhase(restoredPhase)
+        setShowConfirmation(restoredPhase === 'confirm')
+        setShowResults(hasGoals)
         const pastVision =
           restoredPhase === 'goals' ||
           restoredPhase === 'projects' ||
@@ -552,19 +581,18 @@ function DreamCatcherModuleContent() {
         if (savedPath) {
           setIntakePath(savedPath)
         } else if (
-          session.assessment_data.conversation_messages &&
-          Array.isArray(session.assessment_data.conversation_messages) &&
-          session.assessment_data.conversation_messages.length > 0
+          hasGoals ||
+          (Array.isArray(conversation_messages) && conversation_messages.length > 0)
         ) {
           setIntakePath('discovery')
+        } else {
+          setIntakePath(null)
         }
 
         const savedIndex =
           session.assessment_data.intake_question_index ??
           session.assessment_data.personality_question_index
-        if (savedIndex !== undefined) {
-          setIntakeQuestionIndex(savedIndex)
-        }
+        setIntakeQuestionIndex(savedIndex ?? 0)
 
         // Restore conversation messages if they exist
         if (
@@ -592,16 +620,21 @@ function DreamCatcherModuleContent() {
           }
           setMessages([resumeMessage])
         }
+
+        if (reviewSavedPlan && hasGoals) {
+          void loadDashboardPreview(restored)
+        }
       } else {
         console.warn('Session loaded but no assessment data found')
         throw new Error('No assessment data in saved session')
       }
     } catch (error) {
+      if (signal.aborted) return
       console.error('Error loading saved session:', error)
       alert('Failed to load saved session. Starting a new session.')
       // Fall through to show welcome message
     } finally {
-      setIsLoadingSession(false)
+      if (!signal.aborted) setIsLoadingSession(false)
     }
   }
 
@@ -626,11 +659,11 @@ function DreamCatcherModuleContent() {
   const hadPaintedVisionRef = useRef(false)
   useEffect(() => {
     const has = Boolean(assessmentData.vision_statement?.trim())
-    if (has && !hadPaintedVisionRef.current) {
+    if (has && !hadPaintedVisionRef.current && !reviewSavedPlan) {
       visionCanvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
     hadPaintedVisionRef.current = has
-  }, [assessmentData.vision_statement])
+  }, [assessmentData.vision_statement, reviewSavedPlan])
 
   useEffect(() => {
     const statement = assessmentData.vision_statement?.trim()
@@ -675,14 +708,20 @@ function DreamCatcherModuleContent() {
     assessmentData.vision_image_source,
   ])
 
-  const loadDashboardPreview = async (data: AssessmentData): Promise<OnboardingPlan | null> => {
-    if (!data.goals_generated || data.goals_generated.length === 0) return null
+  const loadDashboardPreview = async (data: AssessmentData) => {
+    if (!data.goals_generated?.length) return
 
+    previewRequestRef.current?.abort()
+    const controller = new AbortController()
+    previewRequestRef.current = controller
+    setIsReviewOpen(true)
+    setReviewedPlan(null)
     setIsLoadingPreview(true)
     setPreviewError(null)
     try {
       const response = await fetch('/api/modules/dream-catcher/preview-plan', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           assessment_data: data,
@@ -694,16 +733,22 @@ function DreamCatcherModuleContent() {
         throw new Error(err.error || 'Failed to build dashboard preview')
       }
       const result = await response.json()
-      setDashboardPreview(result.preview)
-      setPendingPlan(result.plan)
-      return result.plan as OnboardingPlan
+      if (!controller.signal.aborted) {
+        setReviewedPlan({
+          assessmentKey: reviewAssessmentKey(data),
+          preview: result.preview,
+          plan: result.plan,
+        })
+      }
     } catch (err) {
-      setPreviewError(err instanceof Error ? err.message : 'Failed to load preview')
-      setDashboardPreview(null)
-      setPendingPlan(null)
-      return null
+      if (!controller.signal.aborted) {
+        setPreviewError(err instanceof Error ? err.message : 'Failed to load preview')
+      }
     } finally {
-      setIsLoadingPreview(false)
+      if (previewRequestRef.current === controller) {
+        previewRequestRef.current = null
+        setIsLoadingPreview(false)
+      }
     }
   }
 
@@ -711,7 +756,7 @@ function DreamCatcherModuleContent() {
     messageText: string,
     overrides?: { visionAccepted?: boolean; visionStatement?: string }
   ) => {
-    if (!messageText.trim() || isLoading || !intakePath) return
+    if (!messageText.trim() || isLoading || committingRef.current || !intakePath) return
 
     // Stop the mic when user submits a message
     if (continuousMode || isRecognitionRunningRef.current) {
@@ -869,18 +914,6 @@ function DreamCatcherModuleContent() {
         if (nextPhase === 'confirm') {
           setShowConfirmation(true)
           setShowResults(true)
-        }
-
-        if (mergedAssessment.goals_generated && mergedAssessment.goals_generated.length > 0) {
-          if (
-            nextPhase === 'confirm' ||
-            nextPhase === 'summary' ||
-            nextPhase === 'tasks' ||
-            nextPhase === 'projects' ||
-            nextPhase === 'goals'
-          ) {
-            void loadDashboardPreview(mergedAssessment)
-          }
         }
 
         // DO NOT auto-restart listening after AI responds
@@ -1132,7 +1165,9 @@ function DreamCatcherModuleContent() {
         personality_question_index: intakeQuestionIndex,
         vision_accepted: visionAccepted,
         intake_path: intakePath ?? assessmentData.intake_path,
-        session_source: isNewUser ? 'onboarding' : 'dream_catcher',
+        session_source: isNewUser
+          ? 'onboarding'
+          : (assessmentData.session_source ?? 'dream_catcher'),
       })
 
       const response = await fetch('/api/modules/dream-catcher/save', {
@@ -1167,18 +1202,26 @@ function DreamCatcherModuleContent() {
     }
   }
 
-  const handleAutofillDashboard = async () => {
-    if (!assessmentData.goals_generated || assessmentData.goals_generated.length === 0) {
-      alert('No goals yet. Finish the chat through the confirm step first.')
+  const currentReview =
+    reviewedPlan?.assessmentKey === reviewAssessmentKey(assessmentData) ? reviewedPlan : null
+  const dashboardPreview = currentReview?.preview
+  const hasDraftGoals = Boolean(assessmentData.goals_generated?.length)
+
+  const handleReviewPlan = () => {
+    if (isLoading || isLoadingPreview || isAutofilling) return
+    if (!currentReview) {
+      void loadDashboardPreview(assessmentData)
       return
     }
+    setIsReviewOpen(true)
+    reviewHeadingRef.current?.focus()
+    reviewHeadingRef.current?.scrollIntoView({ block: 'start' })
+  }
 
-    const planToCommit = pendingPlan ?? (await loadDashboardPreview(assessmentData))
-    if (!planToCommit) {
-      alert(previewError || 'Could not load dashboard preview. Please try again.')
+  const handleAddToDashboard = async () => {
+    if (!currentReview || !isReviewOpen || isLoading || isAutofilling || committingRef.current)
       return
-    }
-
+    committingRef.current = true
     setIsAutofilling(true)
 
     try {
@@ -1199,11 +1242,14 @@ function DreamCatcherModuleContent() {
             intake_question_index: intakeQuestionIndex,
             vision_accepted: visionAccepted,
             intake_path: intakePath ?? assessmentData.intake_path,
-            session_source: isNewUser ? 'onboarding' : 'dream_catcher',
+            session_source: isNewUser
+              ? 'onboarding'
+              : (assessmentData.session_source ?? 'dream_catcher'),
           }),
           vision_statement: assessmentData.vision_statement,
           is_new_user: isNewUser,
-          plan: planToCommit,
+          confirm_add_to_dashboard: true,
+          plan: currentReview.plan,
         }),
       })
 
@@ -1216,14 +1262,17 @@ function DreamCatcherModuleContent() {
         throw new Error(`${errorData.error || 'Failed to set up dashboard'}${detail}`)
       }
 
-      // Taking the next step is arriving at the dashboard — skip the success alert.
-      router.push('/dashboard?onboarded=true&lifePlan=1')
+      const result = await response.json()
+      if (result.errors?.length) {
+        alert(result.message || 'Some plan items could not be added. Check your dashboard.')
+      }
+      router.push(isNewUser ? '/dashboard?onboarded=true&lifePlan=1' : '/dashboard')
     } catch (error) {
       console.error('Error setting up dashboard:', error)
       alert(
         error instanceof Error ? error.message : 'Failed to set up dashboard. Please try again.'
       )
-    } finally {
+      committingRef.current = false
       setIsAutofilling(false)
     }
   }
@@ -1638,7 +1687,7 @@ function DreamCatcherModuleContent() {
                       onKeyPress={handleKeyPress}
                       placeholder={
                         normalizedPhase === 'confirm'
-                          ? 'Review your dashboard preview below, then confirm'
+                          ? 'Review your plan before adding it to your dashboard'
                           : isListening
                             ? 'Listening...'
                             : storyBeat
@@ -1920,41 +1969,26 @@ function DreamCatcherModuleContent() {
               )}
 
               {/* Action Buttons */}
-              {showConfirmation && assessmentData.goals_generated && (
+              {showConfirmation && hasDraftGoals && (
                 <div className="space-y-2">
                   <p className="text-xs text-gray-600">
-                    {isNewUser
-                      ? 'This summary is who you are, your vision, and your goals. Take The Next Step stores it in Dream Catcher and brings you into LifeStacks — your dashboard.'
-                      : 'Review who you are, your vision, and your goals. Take The Next Step stores this in Dream Catcher and opens your dashboard.'}
+                    See what the plan contains before you decide whether to add it.
                   </p>
                   <button
-                    onClick={handleAutofillDashboard}
-                    disabled={isAutofilling || isLoadingPreview}
-                    className="w-full bg-green-600 text-white px-4 py-3 rounded-lg hover:bg-green-700 transition-colors font-medium flex items-center justify-center space-x-2 shadow-lg disabled:opacity-50"
+                    type="button"
+                    onClick={handleReviewPlan}
+                    disabled={isAutofilling || isLoadingPreview || isLoading}
+                    className="w-full bg-purple-600 text-white px-4 py-3 rounded-lg hover:bg-purple-700 transition-colors font-medium flex items-center justify-center space-x-2 disabled:opacity-50"
                   >
-                    {isAutofilling ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Stepping into LifeStacks...</span>
-                      </>
-                    ) : isLoadingPreview ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Building preview...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ArrowRight className="h-4 w-4" />
-                        <span>Take The Next Step</span>
-                      </>
-                    )}
+                    <Eye className="h-4 w-4" />
+                    <span>Review plan</span>
                   </button>
                   <button
                     onClick={handleSaveDreams}
                     disabled={isAutofilling}
                     className="w-full border border-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-50 text-sm disabled:opacity-50"
                   >
-                    Save session without confirming
+                    Save session for later
                   </button>
                 </div>
               )}
@@ -1962,19 +1996,27 @@ function DreamCatcherModuleContent() {
           </div>
         </div>
 
-        {/* Confirmation & dashboard preview */}
-        {showConfirmation && assessmentData.goals_generated && (
+        {isReviewOpen && hasDraftGoals && (
           <div className="mt-8 bg-white/90 backdrop-blur-sm rounded-lg border border-green-200 p-6 shadow-lg">
             <div className="flex items-center space-x-3 mb-4">
               <div className="p-3 bg-green-100 rounded-lg">
                 <CheckCircle className="h-6 w-6 text-green-600" />
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-gray-900">Take The Next Step</h2>
+                <h2
+                  ref={reviewHeadingRef}
+                  tabIndex={-1}
+                  className="text-2xl font-bold text-gray-900"
+                >
+                  Review your plan
+                </h2>
                 <p className="text-sm text-gray-600">
+                  Nothing has been added from this preview.{' '}
                   {isNewUser
-                    ? 'This is who you are, your vision, and your goals. Taking the next step stores this in Dream Catcher and brings you into LifeStacks — that is when you arrive at your dashboard.'
-                    : 'New items will be added alongside what you already have. Taking the next step stores this summary in Dream Catcher and opens your dashboard.'}
+                    ? 'Add to dashboard saves your Dream Catcher session, sets up your Life Plan, and opens your dashboard.'
+                    : 'Add to dashboard saves your Dream Catcher session and adds the plan alongside your existing items.'}{' '}
+                  If your intake included worries, adding the plan may also create starter sessions
+                  in I Am Present.
                 </p>
               </div>
             </div>
@@ -1984,23 +2026,45 @@ function DreamCatcherModuleContent() {
             </div>
 
             {isLoadingPreview && (
-              <div className="flex items-center gap-2 text-sm text-gray-600 py-8 justify-center">
+              <div
+                role="status"
+                className="flex items-center gap-2 text-sm text-gray-600 py-8 justify-center"
+              >
                 <Loader2 className="h-5 w-5 animate-spin" />
                 Building your Life Plan preview...
               </div>
             )}
 
             {previewError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700">
+              <div
+                role="alert"
+                className="mb-4 p-3 bg-red-50 border border-red-200 rounded text-sm text-red-700"
+              >
                 {previewError}
                 <button
                   type="button"
-                  onClick={() => void loadDashboardPreview(assessmentData)}
+                  onClick={handleReviewPlan}
+                  disabled={isLoading || isAutofilling}
                   className="ml-2 underline"
                 >
                   Retry
                 </button>
               </div>
+            )}
+
+            {reviewedPlan && !currentReview && !isLoadingPreview && !previewError && (
+              <p role="status" className="mb-4 text-sm text-gray-700">
+                Your draft changed.{' '}
+                <button
+                  type="button"
+                  onClick={handleReviewPlan}
+                  disabled={isLoading || isAutofilling}
+                  className="underline"
+                >
+                  Review the updated plan
+                </button>{' '}
+                before adding it.
+              </p>
             )}
 
             {dashboardPreview && (
@@ -2015,6 +2079,7 @@ function DreamCatcherModuleContent() {
                     { label: 'Education', count: dashboardPreview.totals.education },
                     { label: 'Fitness', count: dashboardPreview.totals.fitness_goals },
                     { label: 'Focus', count: dashboardPreview.totals.ruminations },
+                    { label: 'Gratitude', count: dashboardPreview.totals.gratitude },
                     { label: 'People', count: dashboardPreview.totals.relationships },
                   ].map((stat) => (
                     <div
@@ -2027,7 +2092,7 @@ function DreamCatcherModuleContent() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6 max-h-96 overflow-y-auto">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
                   <div>
                     <h4 className="font-medium text-gray-900 mb-2">Goals</h4>
                     <ul className="space-y-1 text-sm text-gray-700">
@@ -2044,7 +2109,7 @@ function DreamCatcherModuleContent() {
                   <div>
                     <h4 className="font-medium text-gray-900 mb-2">Projects & tasks</h4>
                     <ul className="space-y-1 text-sm text-gray-700">
-                      {dashboardPreview.projects.slice(0, 5).map((p, i) => (
+                      {dashboardPreview.projects.map((p, i) => (
                         <li key={i} className="border-b border-gray-100 pb-1">
                           <span className="font-medium">{p.title}</span>
                           {p.description && (
@@ -2055,7 +2120,7 @@ function DreamCatcherModuleContent() {
                           )}
                         </li>
                       ))}
-                      {dashboardPreview.tasks.slice(0, 8).map((t, i) => (
+                      {dashboardPreview.tasks.map((t, i) => (
                         <li
                           key={`t-${i}`}
                           className="text-xs text-gray-600 pl-2 border-b border-gray-50 pb-1"
@@ -2144,19 +2209,20 @@ function DreamCatcherModuleContent() {
 
             <div className="flex flex-col sm:flex-row gap-3">
               <button
-                onClick={handleAutofillDashboard}
-                disabled={isAutofilling || isLoadingPreview || !dashboardPreview}
+                type="button"
+                onClick={handleAddToDashboard}
+                disabled={isAutofilling || isLoading || !currentReview}
                 className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 text-white px-6 py-3 rounded-lg hover:from-green-700 hover:to-emerald-700 transition-colors font-medium flex items-center justify-center space-x-2 shadow-lg disabled:opacity-50"
               >
                 {isAutofilling ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin" />
-                    <span>Stepping into LifeStacks...</span>
+                    <span>Adding to dashboard...</span>
                   </>
                 ) : (
                   <>
                     <ArrowRight className="h-5 w-5" />
-                    <span>Take The Next Step</span>
+                    <span>Add to dashboard</span>
                   </>
                 )}
               </button>
@@ -2187,8 +2253,7 @@ function DreamCatcherModuleContent() {
                     Who You Are, Your Vision, and Your Goals
                   </h2>
                   <p className="text-sm text-gray-600">
-                    This is the Dream Catcher output. Next you take the next step into LifeStacks —
-                    that is when you arrive at your dashboard.
+                    Review the plan before deciding what to add to your dashboard.
                   </p>
                 </div>
               </div>
@@ -2197,7 +2262,7 @@ function DreamCatcherModuleContent() {
           )}
 
         {/* Results Section — session summary */}
-        {showResults && assessmentData.goals_generated && !showConfirmation && (
+        {showResults && hasDraftGoals && !showConfirmation && !isReviewOpen && (
           <div className="mt-8 bg-white/90 backdrop-blur-sm rounded-lg border border-gray-200 p-6 shadow-lg">
             <div className="flex items-center space-x-3 mb-6">
               <div className="p-3 bg-gradient-to-r from-purple-100 to-pink-100 rounded-lg">
@@ -2340,62 +2405,23 @@ function DreamCatcherModuleContent() {
 
             {/* Action Buttons */}
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
-              {isNewUser ? (
-                <button
-                  onClick={handleAutofillDashboard}
-                  disabled={isAutofilling}
-                  className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 text-white px-6 py-3 rounded-lg hover:from-green-700 hover:to-emerald-700 transition-colors font-medium flex items-center justify-center space-x-2 shadow-lg disabled:opacity-50"
-                >
-                  {isAutofilling ? (
-                    <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      <span>Stepping into LifeStacks...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ArrowRight className="h-5 w-5" />
-                      <span>Take The Next Step</span>
-                    </>
-                  )}
-                </button>
-              ) : (
-                <>
-                  <button
-                    onClick={handleSaveDreams}
-                    disabled={isAutofilling}
-                    className="flex-1 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center justify-center space-x-2 shadow-lg disabled:opacity-50"
-                  >
-                    {isAutofilling ? (
-                      <>
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                        <span>Saving...</span>
-                      </>
-                    ) : (
-                      <>
-                        <FileText className="h-5 w-5" />
-                        <span>Save Dreams</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    onClick={handleAutofillDashboard}
-                    disabled={isAutofilling}
-                    className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 text-white px-6 py-3 rounded-lg hover:from-green-700 hover:to-emerald-700 transition-colors font-medium flex items-center justify-center space-x-2 shadow-lg disabled:opacity-50"
-                  >
-                    {isAutofilling ? (
-                      <>
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                        <span>Stepping into LifeStacks...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ArrowRight className="h-5 w-5" />
-                        <span>Take The Next Step</span>
-                      </>
-                    )}
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={handleReviewPlan}
+                disabled={isAutofilling || isLoading || isLoadingPreview}
+                className="flex-1 bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition-colors font-medium flex items-center justify-center space-x-2 disabled:opacity-50"
+              >
+                <Eye className="h-5 w-5" />
+                <span>Review plan</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveDreams}
+                disabled={isAutofilling}
+                className="px-6 py-3 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Save for later
+              </button>
             </div>
           </div>
         )}

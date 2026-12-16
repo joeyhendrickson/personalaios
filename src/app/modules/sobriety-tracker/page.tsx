@@ -23,6 +23,8 @@ import { RECOVERY_PRINCIPLES, AA_DISCLAIMER } from '@/lib/sobriety/aa-principles
 import { formatUsd } from '@/lib/sobriety/savings'
 import { describeCorrelation } from '@/lib/sobriety/after-drink-biometrics'
 import { addDays } from '@/lib/sobriety/streak'
+import { sobrietyLocalDay } from '@/lib/sobriety/local-day'
+import { reviewVisitDates } from '@/lib/sobriety/place-review'
 import {
   IAM_PRESENT_HREF,
   FITNESS_STATS_HREF,
@@ -98,7 +100,9 @@ export default function SobrietyTrackerPage() {
   const [analyzing, setAnalyzing] = useState(false)
   const [candidates, setCandidates] = useState<BarCandidate[]>([])
   const [selectedPlaces, setSelectedPlaces] = useState<Record<string, boolean>>({})
-  const [addDatesToLog, setAddDatesToLog] = useState(true)
+  const [confirmedDrinks, setConfirmedDrinks] = useState<
+    Record<string, { merchant: string; count: string }>
+  >({})
   const [analysisMeta, setAnalysisMeta] = useState<{ live: number; cached: number } | null>(null)
   const [decisionDrafts, setDecisionDrafts] = useState<
     Record<string, { content: string; rumination: boolean }>
@@ -106,14 +110,15 @@ export default function SobrietyTrackerPage() {
   const [toast, setToast] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    const response = await fetch('/api/sobriety-tracker')
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+    const response = await fetch(`/api/sobriety-tracker?${new URLSearchParams({ timeZone })}`)
     if (!response.ok) throw new Error('Failed to load')
     const json = (await response.json()) as Overview
     setData(json)
     setCost(Number(json.profile.typical_drink_cost))
     setDrinksPerWeek(Number(json.profile.typical_drinks_per_week))
-    if (json.todaysLog?.drank) setDrinkCount(json.todaysLog.drink_count || 1)
-    if (json.todaysLog?.notes) setNotes(json.todaysLog.notes)
+    setDrinkCount(json.todaysLog?.drink_count || 1)
+    setNotes(json.todaysLog?.notes ?? '')
     const drafts: Record<string, { content: string; rumination: boolean }> = {}
     for (const d of json.decisions) {
       drafts[`${d.drink_date}:${d.day_offset}`] = {
@@ -141,12 +146,19 @@ export default function SobrietyTrackerPage() {
   }
 
   const submitDay = async (drank: boolean) => {
+    if (!data) return
     setSaving(true)
     try {
+      if (sobrietyLocalDay(Intl.DateTimeFormat().resolvedOptions().timeZone) !== data.today) {
+        await load()
+        flash('It’s a new day. Review today’s check-in before saving.')
+        return
+      }
       const response = await fetch('/api/sobriety-tracker', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          log_date: data.today,
           drank,
           drink_count: drank ? drinkCount : 0,
           notes: notes.trim() || null,
@@ -232,11 +244,8 @@ export default function SobrietyTrackerPage() {
         live: json.liveTransactionCount || 0,
         cached: json.cachedMerchantCount || 0,
       })
-      const preselect: Record<string, boolean> = {}
-      for (const c of json.candidates || []) {
-        if (c.category === 'bar') preselect[c.merchant_name] = true
-      }
-      setSelectedPlaces(preselect)
+      setSelectedPlaces({})
+      setConfirmedDrinks({})
       if (!(json.candidates || []).length)
         flash('No likely bars or restaurants found in Budget Master.')
     } catch (error) {
@@ -247,8 +256,13 @@ export default function SobrietyTrackerPage() {
   }
 
   const confirmPlaces = async () => {
-    const chosen = candidates.filter((c) => selectedPlaces[c.merchant_name])
+    const chosen = candidates.filter((c) => selectedPlaces[c.merchant_name] === true)
     if (!chosen.length) return
+    const confirmations = Object.entries(confirmedDrinks)
+    if (confirmations.some(([, { count }]) => !/^\d+$/.test(count) || +count < 1 || +count > 50)) {
+      flash('Enter a whole drink count from 1 to 50 for each confirmed date.')
+      return
+    }
     setSaving(true)
     try {
       const response = await fetch('/api/sobriety-tracker/places', {
@@ -263,17 +277,28 @@ export default function SobrietyTrackerPage() {
             last_seen_date: c.last_seen_date,
             sample_dates: c.sample_dates,
             transaction_ids: c.transaction_ids,
-            add_dates_to_log: addDatesToLog,
+            confirmed_drinks: confirmations.flatMap(([date, { merchant, count }]) =>
+              merchant === c.merchant_name ? [{ date, count: Number(count) }] : []
+            ),
           })),
         }),
       })
       const json = await response.json()
       if (!response.ok) throw new Error(json.error || 'Could not save places')
+      setCandidates([])
+      setSelectedPlaces({})
+      setConfirmedDrinks({})
       await load()
       flash(
-        addDatesToLog && json.addedLogDates?.length
-          ? `Saved places and added ${json.addedLogDates.length} drinking day(s) to your log.`
-          : 'Influence places saved to the front of the app.'
+        [
+          'Influence places saved.',
+          json.addedLogDates?.length ? `Added ${json.addedLogDates.length} confirmed day(s).` : '',
+          json.unchangedLogDates?.length
+            ? `Kept ${json.unchangedLogDates.length} existing check-in(s) unchanged.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
       )
       setTab('today')
     } catch (error) {
@@ -322,8 +347,29 @@ export default function SobrietyTrackerPage() {
   }
 
   const earnedIds = new Set(data.badges.earned.map((b) => b.badge_id))
+  const loggedDates = new Set(data.logs.map((log) => log.log_date))
   const showRumination =
     data.recentRumination || drinkDays.some((l) => l.log_date >= addDays(data.today, -2))
+  const summary = (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      {[
+        { icon: Flame, value: data.streak, label: 'Sober streak' },
+        { icon: Calendar, value: data.soberDays, label: 'Sober days logged' },
+        {
+          icon: Star,
+          value: data.soberDays * data.pointsPerSoberDay,
+          label: 'Points from sober days',
+        },
+        { icon: DollarSign, value: formatUsd(data.savings.savedToDate), label: 'Estimated saved' },
+      ].map(({ icon: Icon, value, label }) => (
+        <div key={label} className="bg-white rounded-xl border border-slate-200 p-4 text-center">
+          <Icon className="h-6 w-6 text-gold mx-auto mb-1" />
+          <p className="text-2xl font-bold">{value}</p>
+          <p className="text-xs text-slate-500">{label}</p>
+        </div>
+      ))}
+    </div>
+  )
 
   return (
     <div className="sobriety-tracker-module min-h-screen bg-gradient-to-b from-[hsl(var(--brand-gold-50))] via-white to-neutral-50">
@@ -351,12 +397,15 @@ export default function SobrietyTrackerPage() {
 
       <div className="container mx-auto px-6 py-8 max-w-5xl space-y-6">
         {toast && (
-          <div className="rounded-lg border border-[hsl(var(--brand-gold-200))] bg-[hsl(var(--brand-gold-50))] px-4 py-3 text-sm text-black">
+          <div
+            role="status"
+            className="rounded-lg border border-[hsl(var(--brand-gold-200))] bg-[hsl(var(--brand-gold-50))] px-4 py-3 text-sm text-black"
+          >
             {toast}
           </div>
         )}
 
-        {data.highlightedPlaces.length > 0 && (
+        {tab !== 'today' && data.highlightedPlaces.length > 0 && (
           <section className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5 shadow-sm">
             <div className="flex items-start gap-3">
               <MapPin className="h-6 w-6 text-amber-700 mt-0.5" />
@@ -383,7 +432,7 @@ export default function SobrietyTrackerPage() {
           </section>
         )}
 
-        {showRumination && (
+        {tab !== 'today' && showRumination && (
           <section className="rounded-xl border border-sky-200 bg-sky-50 p-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-start gap-3">
@@ -404,29 +453,6 @@ export default function SobrietyTrackerPage() {
             </div>
           </section>
         )}
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">
-            <Flame className="h-6 w-6 text-gold mx-auto mb-1" />
-            <p className="text-2xl font-bold">{data.streak}</p>
-            <p className="text-xs text-slate-500">Sober streak</p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">
-            <Calendar className="h-6 w-6 text-gold mx-auto mb-1" />
-            <p className="text-2xl font-bold">{data.soberDays}</p>
-            <p className="text-xs text-slate-500">Sober days logged</p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">
-            <Star className="h-6 w-6 text-amber-500 mx-auto mb-1" />
-            <p className="text-2xl font-bold">{data.soberDays * data.pointsPerSoberDay}</p>
-            <p className="text-xs text-slate-500">Points from sober days</p>
-          </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4 text-center">
-            <DollarSign className="h-6 w-6 text-gold mx-auto mb-1" />
-            <p className="text-2xl font-bold">{formatUsd(data.savings.savedToDate)}</p>
-            <p className="text-xs text-slate-500">Estimated saved</p>
-          </div>
-        </div>
 
         <div className="bg-white rounded-lg border border-slate-200 overflow-x-auto">
           <div className="flex min-w-max">
@@ -449,6 +475,9 @@ export default function SobrietyTrackerPage() {
         {tab === 'today' && (
           <section className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
             <h2 className="text-xl font-semibold text-slate-900">Today&apos;s check-in</h2>
+            <p className="text-sm text-slate-500">
+              {data.today} · {data.streak} day sober streak
+            </p>
             <p className="text-sm text-slate-600">
               Each sober day automatically adds {data.pointsPerSoberDay} points to your daily
               points. If you drank, log it honestly — that unlocks after-effects, decision notes,
@@ -457,6 +486,7 @@ export default function SobrietyTrackerPage() {
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              aria-label="Optional check-in note"
               placeholder="Optional note about today"
               className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               rows={3}
@@ -498,8 +528,27 @@ export default function SobrietyTrackerPage() {
                 .
               </p>
             )}
+            {showRumination && (
+              <Link
+                href={IAM_PRESENT_HREF}
+                className="block text-sm font-medium text-sky-800 underline"
+              >
+                Open I Am Present for grounding
+              </Link>
+            )}
+            {data.highlightedPlaces.length > 0 && (
+              <button
+                type="button"
+                className="block text-sm font-medium text-amber-900 underline"
+                onClick={() => setTab('places')}
+              >
+                Review {data.highlightedPlaces.length} highlighted place(s)
+              </button>
+            )}
           </section>
         )}
+
+        {summary}
 
         {tab === 'log' && (
           <section className="space-y-4">
@@ -795,9 +844,9 @@ export default function SobrietyTrackerPage() {
               Budget Master place analysis
             </h2>
             <p className="text-sm text-slate-600">
-              Scans live Budget Master transactions and cached merchant rollups for bars and
-              restaurants where you may have been drinking. You choose which places to keep. Nothing
-              is added to your drinking log until you confirm.
+              Review bars and restaurants found in Budget Master. A visit doesn’t tell us whether
+              you drank. Saving a place won’t change your log; only dates you check below can be
+              added, and existing check-ins stay unchanged.
             </p>
             <div className="flex flex-wrap gap-3">
               <button
@@ -826,52 +875,116 @@ export default function SobrietyTrackerPage() {
               </p>
             )}
             {candidates.length > 0 && (
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={addDatesToLog}
-                    onChange={(e) => setAddDatesToLog(e.target.checked)}
-                  />
-                  Add selected visit dates to my drinking log
-                </label>
-                {candidates.map((c) => (
-                  <label
-                    key={c.merchant_name}
-                    className="flex items-start gap-3 rounded-lg border border-slate-200 p-3"
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={Boolean(selectedPlaces[c.merchant_name])}
-                      onChange={(e) =>
-                        setSelectedPlaces((prev) => ({
-                          ...prev,
-                          [c.merchant_name]: e.target.checked,
-                        }))
-                      }
-                    />
-                    <div>
-                      <p className="font-medium">
-                        {c.merchant_name}{' '}
-                        <span className="text-xs uppercase text-slate-500">{c.category}</span>
-                      </p>
+              <fieldset disabled={saving || analyzing} className="space-y-3">
+                <legend className="sr-only">Review Budget Master places and visit dates</legend>
+                {candidates.map((c) => {
+                  const selected = selectedPlaces[c.merchant_name] === true
+                  const dates = reviewVisitDates(c)
+                  return (
+                    <div
+                      key={c.merchant_name}
+                      className="rounded-lg border border-slate-200 p-3 space-y-3"
+                    >
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={(e) => {
+                            const checked = e.target.checked
+                            setSelectedPlaces((prev) => ({ ...prev, [c.merchant_name]: checked }))
+                            if (!checked) {
+                              setConfirmedDrinks((prev) =>
+                                Object.fromEntries(
+                                  Object.entries(prev).filter(
+                                    ([, entry]) => entry.merchant !== c.merchant_name
+                                  )
+                                )
+                              )
+                            }
+                          }}
+                        />
+                        <span className="font-medium">
+                          {c.merchant_name}{' '}
+                          <span className="text-xs uppercase text-slate-500">{c.category}</span>
+                        </span>
+                      </label>
                       <p className="text-sm text-slate-600">{c.reason}</p>
-                      <p className="text-xs text-slate-500 mt-1">
+                      <p className="text-xs text-slate-500">
                         {c.visit_count} visit(s) · {formatUsd(c.total_spend)} · {c.source} ·{' '}
-                        {c.confidence} confidence
+                        {c.confidence} venue match
                       </p>
+                      {selected && dates.length > 0 && (
+                        <div className="space-y-2 border-t border-slate-200 pt-2">
+                          <p className="text-xs font-medium text-slate-600">
+                            Optional: confirm a drinking day
+                          </p>
+                          {dates.map((date) => {
+                            const existing = loggedDates.has(date)
+                            const confirmation = confirmedDrinks[date]
+                            const checked = confirmation?.merchant === c.merchant_name && !existing
+                            return (
+                              <div key={date} className="flex flex-wrap items-center gap-3 text-sm">
+                                <label className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    disabled={
+                                      existing ||
+                                      date > data.today ||
+                                      Boolean(confirmation && !checked)
+                                    }
+                                    checked={checked}
+                                    onChange={(e) => {
+                                      const nextChecked = e.target.checked
+                                      setConfirmedDrinks((prev) => {
+                                        const next = { ...prev }
+                                        if (nextChecked)
+                                          next[date] = { merchant: c.merchant_name, count: '1' }
+                                        else delete next[date]
+                                        return next
+                                      })
+                                    }}
+                                  />
+                                  {existing
+                                    ? `${date} · check-in already logged`
+                                    : `I drank on ${date}`}
+                                </label>
+                                {checked && (
+                                  <label className="flex items-center gap-2">
+                                    Total drinks
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={50}
+                                      value={confirmation.count}
+                                      className="w-16 rounded border border-slate-300 px-2 py-1"
+                                      onChange={(e) => {
+                                        const count = e.target.value
+                                        setConfirmedDrinks((prev) => ({
+                                          ...prev,
+                                          [date]: { merchant: c.merchant_name, count },
+                                        }))
+                                      }}
+                                    />
+                                  </label>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </label>
-                ))}
+                  )
+                })}
                 <button
                   onClick={confirmPlaces}
                   disabled={saving || !Object.values(selectedPlaces).some(Boolean)}
                   className="rounded-md bg-amber-600 text-white px-4 py-2 text-sm disabled:opacity-50"
                 >
-                  Keep selected places on the front of the app
+                  {Object.keys(confirmedDrinks).length
+                    ? 'Save places and confirmed check-ins'
+                    : 'Save selected places only'}
                 </button>
-              </div>
+              </fieldset>
             )}
             {data.places.length > 0 && (
               <div className="pt-4 border-t border-slate-200 space-y-2">

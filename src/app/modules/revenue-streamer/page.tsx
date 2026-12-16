@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import {
   RS_STEPS,
+  RS_SCENARIOS,
   type RsDetailedPlan,
   type RsRoadmap,
   type RsSession,
@@ -39,8 +40,11 @@ import {
   type RsStream,
   type RsStreamActionPlan,
   type RsStreamKind,
+  type RsScenario,
+  type RsExercisePayload,
 } from '@/lib/revenue-streamer/types'
 import { computeStreamScores } from '@/lib/revenue-streamer/scoring'
+import { buildRevenueRoadmap, ROADMAP_SCENARIOS } from '@/lib/revenue-streamer/roadmap'
 
 const MODULE_ID = 'revenue-streamer'
 
@@ -275,6 +279,10 @@ const STEP_META: Record<RsStep, { label: string; title: string; hint: string }> 
 function formatMoney(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return '—'
   return `$${Math.round(n).toLocaleString()}`
+}
+
+function formatProjection(n: number | undefined): string {
+  return n === undefined ? '—' : `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 }
 
 function streamMonthlyUsd(s: RsStream): number {
@@ -552,8 +560,10 @@ function GanttChart({ streams, roadmap }: { streams: RsStream[]; roadmap: RsRoad
             <div className="flex justify-between text-xs text-gray-600">
               <span className="font-medium text-gray-800 truncate pr-2">{stream.title}</span>
               <span>
-                wk {seg.start_week + 1}–{seg.start_week + seg.duration_weeks}
-                {seg.parallel_group ? ' · parallel' : ''}
+                {seg.duration_weeks
+                  ? `wk ${seg.start_week + 1}–${seg.start_week + seg.duration_weeks}`
+                  : `wk ${seg.start_week + 1} · no setup`}
+                {!roadmap.scenario && seg.parallel_group ? ' · parallel' : ''}
               </span>
             </div>
             <div className="relative h-3 rounded-full bg-gray-100 overflow-hidden">
@@ -569,22 +579,27 @@ function GanttChart({ streams, roadmap }: { streams: RsStream[]; roadmap: RsRoad
         <p className="text-xs text-gray-500 pt-2 border-t">
           Projected cumulative revenue by end of horizon:{' '}
           <strong>
-            {formatMoney(
+            {formatProjection(
               roadmap.projected_cumulative_revenue_usd[
                 roadmap.projected_cumulative_revenue_usd.length - 1
               ]
             )}
           </strong>
-          {roadmap.meets_revenue_goal ? ' · meets revenue goal' : ' · below revenue goal'}
         </p>
       )}
       {roadmap.notes && <p className="text-sm text-gray-600">{roadmap.notes}</p>}
+      {!roadmap.scenario && (
+        <p className="text-xs text-amber-800">
+          Saved legacy roadmap. Choose a scenario to refresh its projections.
+        </p>
+      )}
     </div>
   )
 }
 
 function BranchStreamRow({
   branch,
+  recommended,
   expanded,
   loadingPlan,
   onToggle,
@@ -595,6 +610,7 @@ function BranchStreamRow({
   onMonthlyDraftChange,
 }: {
   branch: RsStream
+  recommended: boolean
   expanded: boolean
   loadingPlan: boolean
   onToggle: () => void
@@ -612,10 +628,16 @@ function BranchStreamRow({
           onClick={onToggle}
           className="p-1 rounded-md text-violet-700 hover:bg-white/80 shrink-0 mt-1"
           aria-label={expanded ? 'Collapse branch' : 'Expand branch'}
+          aria-expanded={expanded}
         >
           {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
         </button>
         <div className="flex-1 min-w-0 space-y-1">
+          {recommended && (
+            <span className="inline-block rounded-full bg-amber-200 px-2 py-0.5 text-xs font-medium text-amber-900">
+              Top pick
+            </span>
+          )}
           <StreamEditableDetails
             stream={branch}
             onCommit={onPatch}
@@ -680,7 +702,7 @@ function BranchStreamRow({
 function StreamCard({
   stream,
   branches,
-  recommended,
+  recommendedId,
   expanded,
   expandedBranchId,
   loadingPlan,
@@ -700,7 +722,7 @@ function StreamCard({
 }: {
   stream: RsStream
   branches: RsStream[]
-  recommended: boolean
+  recommendedId: string | null
   expanded: boolean
   expandedBranchId: string | null
   loadingPlan: boolean
@@ -718,6 +740,7 @@ function StreamCard({
   onMonthlyDraftChange: (raw: string) => void
   onBranchMonthlyDraftChange: (branchId: string, raw: string) => void
 }) {
+  const recommended = stream.id === recommendedId
   return (
     <div
       className={`rounded-xl border p-4 space-y-3 ${recommended ? 'border-amber-300 bg-amber-50/50' : 'border-gray-200 bg-white'}`}
@@ -789,6 +812,7 @@ function StreamCard({
               <BranchStreamRow
                 key={branch.id}
                 branch={branch}
+                recommended={branch.id === recommendedId}
                 expanded={expandedBranchId === branch.id}
                 loadingPlan={branchLoadingId === branch.id}
                 onToggle={() => onToggleBranch(branch.id)}
@@ -866,38 +890,55 @@ function RevenueStreamerContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [session, setSession] = useState<RsSession | null>(null)
+  const sessionRef = useRef<RsSession | null>(null)
   const [streams, setStreams] = useState<RsStream[]>([])
   const streamsRef = useRef<RsStream[]>([])
+  const savedStreamsRef = useRef<RsStream[]>([])
+  const streamSaves = useRef<Promise<void> | null>(null)
+  const [savingStreams, setSavingStreams] = useState(false)
   const [lifeContext, setLifeContext] = useState<RsLifeContext>(EMPTY_LIFE_CONTEXT)
   const [monthlyDraftById, setMonthlyDraftById] = useState<Record<string, string>>({})
 
-  useEffect(() => {
-    streamsRef.current = streams
-  }, [streams])
   const [history, setHistory] = useState<RsSessionListItem[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [streamText, setStreamText] = useState('')
   const [goalRevenue, setGoalRevenue] = useState('')
-  const [goalMonths, setGoalMonths] = useState('12')
+  const [goalMonths, setGoalMonths] = useState('')
+  const [parallelSetups, setParallelSetups] = useState<1 | 2>(1)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [expandedBranchId, setExpandedBranchId] = useState<string | null>(null)
   const [planLoadingId, setPlanLoadingId] = useState<string | null>(null)
-  const [detailedPlan, setDetailedPlan] = useState<RsDetailedPlan | null>(null)
-  const [roadmap, setRoadmap] = useState<RsRoadmap | null>(null)
   const [portfolioSummary, setPortfolioSummary] = useState<string | null>(null)
   const [analyzeFromCache, setAnalyzeFromCache] = useState(false)
   const [forceFreshAnalyze, setForceFreshAnalyze] = useState(false)
   const startedRef = useRef<number | null>(null)
 
   const step = session?.status ?? 'write'
-  const stepIndex = RS_STEPS.indexOf(step)
   const recommendedId = session?.recommended_stream_id ?? null
+  const detailedPlan = session?.detailed_plan ?? null
+  const roadmap = session?.roadmap ?? null
+  const rev = goalRevenue.trim() ? Number(goalRevenue.replace(/,/g, '')) : null
+  const months = goalMonths.trim() ? Number(goalMonths) : null
+  const validGoals =
+    (rev === null || (Number.isFinite(rev) && rev >= 0 && rev <= 1_000_000_000)) &&
+    (months === null || (Number.isInteger(months) && months >= 1 && months <= 120))
+  const goalsDirty =
+    rev !== (session?.goal_revenue_usd ?? null) || months !== (session?.goal_months ?? null)
+  const roadmapDirty = goalsDirty || parallelSetups !== (roadmap?.parallel_setups ?? 1)
+  const comparison = useMemo(() => {
+    const selected = streams.filter((s) => s.selected)
+    if (!selected.length || !validGoals) return []
+    return RS_SCENARIOS.map((scenario) => ({
+      scenario,
+      roadmap: buildRevenueRoadmap(selected, rev, months, scenario, parallelSetups),
+    }))
+  }, [streams, validGoals, rev, months, parallelSetups])
 
   const syncSessionUrl = useCallback(
     (sessionId: string | null) => {
-      const current = searchParams.get('sessionId')
+      const current = new URLSearchParams(window.location.search).get('sessionId')
       if (sessionId && current === sessionId) return
       if (!sessionId && !current) return
       const next = sessionId
@@ -905,7 +946,7 @@ function RevenueStreamerContent() {
         : '/modules/revenue-streamer'
       router.replace(next, { scroll: false })
     },
-    [router, searchParams]
+    [router]
   )
 
   const applyPayload = useCallback(
@@ -915,8 +956,14 @@ function RevenueStreamerContent() {
       history?: RsSessionListItem[]
       lifeContext?: RsLifeContext
     }) => {
+      sessionRef.current = data.session
+      streamsRef.current = data.streams ?? []
+      savedStreamsRef.current = streamsRef.current
       setSession(data.session)
-      setStreams(data.streams ?? [])
+      setStreams(streamsRef.current)
+      setMonthlyDraftById({})
+      setAnalyzeFromCache(false)
+      setParallelSetups(data.session?.roadmap?.parallel_setups ?? 1)
       if (data.lifeContext) setLifeContext(data.lifeContext)
       if (data.history) setHistory(data.history)
       if (data.session) {
@@ -924,9 +971,7 @@ function RevenueStreamerContent() {
         setGoalRevenue(
           data.session.goal_revenue_usd != null ? String(data.session.goal_revenue_usd) : ''
         )
-        setGoalMonths(data.session.goal_months != null ? String(data.session.goal_months) : '12')
-        setDetailedPlan(data.session.detailed_plan ?? null)
-        setRoadmap(data.session.roadmap ?? null)
+        setGoalMonths(data.session.goal_months != null ? String(data.session.goal_months) : '')
         const snap = data.session.context_snapshot as Record<string, unknown> | null | undefined
         const summary =
           typeof snap?.portfolio_summary === 'string' ? snap.portfolio_summary.trim() : ''
@@ -942,6 +987,7 @@ function RevenueStreamerContent() {
       setBusy(true)
       setError(null)
       try {
+        await streamSaves.current
         const res = await fetch(`/api/modules/${MODULE_ID}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -963,20 +1009,6 @@ function RevenueStreamerContent() {
     [applyPayload]
   )
 
-  const refresh = useCallback(
-    async (sessionId?: string) => {
-      if (sessionId) {
-        await openPastSession(sessionId)
-        return
-      }
-      const res = await fetch(`/api/modules/${MODULE_ID}`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Load failed')
-      applyPayload(data)
-    },
-    [applyPayload, openPastSession]
-  )
-
   const initialUrlSessionIdRef = useRef<string | null>(
     (() => {
       const fromUrl = searchParams.get('sessionId')
@@ -990,8 +1022,11 @@ function RevenueStreamerContent() {
       try {
         const urlSessionId = initialUrlSessionIdRef.current
         if (urlSessionId) {
+          const res = await fetch(`/api/modules/${MODULE_ID}?sessionId=${urlSessionId}`)
+          const data = await res.json()
+          if (!res.ok) throw new Error(data.error || 'Could not open session')
           if (cancelled) return
-          await openPastSession(urlSessionId)
+          applyPayload(data)
         } else {
           const res = await fetch(`/api/modules/${MODULE_ID}`)
           const data = await res.json()
@@ -1021,7 +1056,7 @@ function RevenueStreamerContent() {
     return () => {
       cancelled = true
     }
-  }, [applyPayload, openPastSession])
+  }, [applyPayload])
 
   useEffect(() => {
     fetch('/api/modules/access', {
@@ -1031,26 +1066,69 @@ function RevenueStreamerContent() {
     }).catch(() => {})
   }, [])
 
-  const saveStreams = async (next: RsStream[]) => {
+  const saveStreams = (
+    next: RsStream[],
+    changed: RsStream[],
+    removed: string[] = [],
+    status?: RsStep
+  ) => {
     if (!session) return
+    const sessionId = session.id
+    streamsRef.current = next
     setStreams(next)
-    const res = await fetch(`/api/modules/${MODULE_ID}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId: session.id,
-        streams: streamsToPayload(next),
-      }),
+    setSavingStreams(true)
+    setError(null)
+    const pending = (streamSaves.current ?? Promise.resolve()).then(async () => {
+      const res = await fetch(`/api/modules/${MODULE_ID}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          expectedRevision: sessionRef.current?.revision,
+          status,
+          streams: streamsToPayload(changed),
+          removeStreamIds: removed,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not save streams')
+      sessionRef.current = data.session
+      savedStreamsRef.current = data.streams
+      setSession(data.session)
+      if (streamSaves.current === pending) {
+        streamsRef.current = data.streams
+        setStreams(data.streams)
+      }
     })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error)
-    setSession(data.session)
-    setStreams(data.streams ?? [])
-    if (data.lifeContext) setLifeContext(data.lifeContext)
+    streamSaves.current = pending
+    void pending
+      .catch(async (error: Error) => {
+        if (streamSaves.current !== pending) return
+        setError(error.message)
+        // Reconcile optimistic state to the last committed version. Don't replay stale edits.
+        streamsRef.current = savedStreamsRef.current
+        setStreams(savedStreamsRef.current)
+        setMonthlyDraftById({})
+        try {
+          const res = await fetch(`/api/modules/${MODULE_ID}?sessionId=${sessionId}`)
+          if (res.ok && streamSaves.current === pending) {
+            const data = (await res.json()) as RsExercisePayload
+            if (streamSaves.current === pending) applyPayload(data)
+          }
+        } catch {
+          // Keep the save error visible and leave export/commit protected by revision checks.
+        }
+      })
+      .finally(() => {
+        if (streamSaves.current === pending) {
+          streamSaves.current = null
+          setSavingStreams(false)
+        }
+      })
   }
 
   const ensureSession = async (): Promise<RsSession | null> => {
-    if (session) return session
+    if (sessionRef.current) return sessionRef.current
     const res = await fetch(`/api/modules/${MODULE_ID}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1073,6 +1151,7 @@ function RevenueStreamerContent() {
     setBusy(true)
     setError(null)
     try {
+      await streamSaves.current
       const active = await ensureSession()
       if (!active) {
         throw new Error('Could not start a session. Refresh the page and try again.')
@@ -1082,6 +1161,7 @@ function RevenueStreamerContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId: active.id,
+          expectedRevision: active.revision,
           streamText: text,
           forceRefresh: forceFreshAnalyze,
         }),
@@ -1120,35 +1200,26 @@ function RevenueStreamerContent() {
   }
 
   const loadStreamPlan = async (streamId: string, opts?: { branch?: boolean }) => {
-    if (!session) return
+    if (!session || planLoadingId || busy) return
     if (opts?.branch) {
       setExpandedBranchId(streamId)
     } else {
       setExpandedId(streamId)
       setExpandedBranchId(null)
     }
-    const stream = streams.find((s) => s.id === streamId)
-    const plan = stream?.action_plan
-    const planLooksVerbose =
-      Boolean(plan) &&
-      (plan!.steps.length > 4 ||
-        plan!.summary.length > 220 ||
-        plan!.steps.some((s) => s.description.length > 140))
-    if (plan && !planLooksVerbose) return
+    if (streamsRef.current.find((s) => s.id === streamId)?.action_plan) return
     setPlanLoadingId(streamId)
     try {
+      await streamSaves.current
+      const active = sessionRef.current!
       const res = await fetch(`/api/modules/${MODULE_ID}/stream-plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: session.id, streamId }),
+        body: JSON.stringify({ sessionId: active.id, expectedRevision: active.revision, streamId }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      setStreams((prev) =>
-        prev.map((s) =>
-          s.id === streamId ? { ...s, action_plan: data.actionPlan as RsStreamActionPlan } : s
-        )
-      )
+      applyPayload(data)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Plan failed')
     } finally {
@@ -1156,34 +1227,31 @@ function RevenueStreamerContent() {
     }
   }
 
-  const runRoadmap = async () => {
+  const runRoadmap = async (scenario: RsScenario) => {
     if (!session) return
-    const ids = streams.filter((s) => s.selected).map((s) => s.id)
-    if (ids.length === 0) {
-      setError('Select at least one stream for the roadmap.')
-      return
-    }
     setBusy(true)
     setError(null)
     try {
-      const rev = goalRevenue.trim() ? Number(goalRevenue.replace(/,/g, '')) : null
-      const months = goalMonths.trim() ? Number(goalMonths) : null
+      await streamSaves.current
+      const active = sessionRef.current!
+      const ids = streamsRef.current.filter((s) => s.selected).map((s) => s.id)
+      if (!ids.length) throw new Error('Select at least one stream for the roadmap.')
       const res = await fetch(`/api/modules/${MODULE_ID}/roadmap`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: session.id,
+          sessionId: active.id,
+          expectedRevision: active.revision,
           streamIds: ids,
+          scenario,
+          parallelSetups,
           goalRevenueUsd: rev,
           goalMonths: months,
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      setSession(data.session)
-      setStreams(data.streams ?? [])
-      if (data.lifeContext) setLifeContext(data.lifeContext)
-      setRoadmap(data.roadmap)
+      applyPayload(data)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Roadmap failed')
     } finally {
@@ -1196,16 +1264,22 @@ function RevenueStreamerContent() {
     setBusy(true)
     setError(null)
     try {
-      const ids = streams.filter((s) => s.included_in_plan).map((s) => s.id)
+      await streamSaves.current
+      const active = sessionRef.current!
+      const ids = streamsRef.current.filter((s) => s.included_in_plan).map((s) => s.id)
+      if (!ids.length) throw new Error('Include at least one stream in the plan.')
       const res = await fetch(`/api/modules/${MODULE_ID}/detailed-plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: session.id, streamIds: ids }),
+        body: JSON.stringify({
+          sessionId: active.id,
+          expectedRevision: active.revision,
+          streamIds: ids,
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      setDetailedPlan(data.plan)
-      await refresh(session.id)
+      applyPayload(data)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Plan generation failed')
     } finally {
@@ -1218,14 +1292,20 @@ function RevenueStreamerContent() {
     setBusy(true)
     setError(null)
     try {
+      await streamSaves.current
+      const active = sessionRef.current!
       const res = await fetch(`/api/modules/${MODULE_ID}/commit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: session.id, createRevenueGoal: true }),
+        body: JSON.stringify({
+          sessionId: active.id,
+          expectedRevision: active.revision,
+          createRevenueGoal: true,
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      setSession(data.session)
+      applyPayload(data)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Commit failed')
     } finally {
@@ -1233,24 +1313,47 @@ function RevenueStreamerContent() {
     }
   }
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     if (!session) return
-    window.open(`/api/modules/${MODULE_ID}/download?sessionId=${session.id}`, '_blank')
+    setBusy(true)
+    setError(null)
+    try {
+      await streamSaves.current
+      const active = sessionRef.current!
+      const res = await fetch(
+        `/api/modules/${MODULE_ID}/download?sessionId=${active.id}&revision=${active.revision}`
+      )
+      if (!res.ok) throw new Error((await res.json()).error || 'PDF export failed')
+      const url = URL.createObjectURL(await res.blob())
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `revenue-streamer-plan-${active.id.slice(0, 8)}.pdf`
+      anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'PDF export failed')
+    } finally {
+      setBusy(false)
+    }
   }
 
   const resetWorkspace = () => {
     setStreamText('')
     setGoalRevenue('')
-    setGoalMonths('12')
-    setDetailedPlan(null)
-    setRoadmap(null)
+    setGoalMonths('')
     setExpandedId(null)
     setExpandedBranchId(null)
+    setAnalyzeFromCache(false)
+    setForceFreshAnalyze(false)
     startedRef.current = Date.now()
   }
 
   const saveToHistory = async () => {
     if (!session) return
+    if (!validGoals) {
+      setError('Enter a valid USD target and timeframe before saving.')
+      return
+    }
     const text = streamText.trim()
     if (text.length < 10 && streams.length === 0) {
       setError('Add a revenue write-up or analyze streams before saving to past sessions.')
@@ -1259,8 +1362,8 @@ function RevenueStreamerContent() {
     setBusy(true)
     setError(null)
     try {
-      const rev = goalRevenue.trim() ? Number(goalRevenue.replace(/,/g, '')) : null
-      const months = goalMonths.trim() ? Number(goalMonths) : null
+      await streamSaves.current
+      const active = sessionRef.current!
       const minutesSpent = startedRef.current
         ? Math.max(1, Math.round((Date.now() - startedRef.current) / 60_000))
         : null
@@ -1268,14 +1371,14 @@ function RevenueStreamerContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: session.id,
+          sessionId: active.id,
+          expectedRevision: active.revision,
           archiveSession: true,
           streamText: text,
           status: step,
           goalRevenueUsd: rev,
           goalMonths: months,
           minutesSpent,
-          streams: streams.length > 0 ? streamsToPayload(streams) : undefined,
         }),
       })
       const data = await res.json()
@@ -1292,6 +1395,7 @@ function RevenueStreamerContent() {
   const startNew = async () => {
     setBusy(true)
     try {
+      await streamSaves.current
       const res = await fetch(`/api/modules/${MODULE_ID}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1310,16 +1414,21 @@ function RevenueStreamerContent() {
 
   const goToStep = async (next: RsStep) => {
     if (!session || next === step) return
+    if (!validGoals) {
+      setError('Enter a valid USD target and timeframe before continuing.')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      const rev = goalRevenue.trim() ? Number(goalRevenue.replace(/,/g, '')) : null
-      const months = goalMonths.trim() ? Number(goalMonths) : null
+      await streamSaves.current
+      const active = sessionRef.current!
       const res = await fetch(`/api/modules/${MODULE_ID}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: session.id,
+          sessionId: active.id,
+          expectedRevision: active.revision,
           status: next,
           streamText: streamText.trim(),
           goalRevenueUsd: rev,
@@ -1328,8 +1437,7 @@ function RevenueStreamerContent() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Could not change step')
-      setSession(data.session)
-      if (data.session?.stream_text != null) setStreamText(data.session.stream_text)
+      applyPayload(data)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not change step')
     } finally {
@@ -1359,7 +1467,7 @@ function RevenueStreamerContent() {
     return { roots, children }
   }, [streams])
 
-  const applyScoresAfterEdit = (stream: RsStream): RsStream => {
+  const scoreManualStream = (stream: RsStream): RsStream => {
     const monthly = stream.estimated_monthly_revenue_usd ?? 0
     const scores = computeStreamScores(
       {
@@ -1394,7 +1502,7 @@ function RevenueStreamerContent() {
     })
   }, [])
 
-  const addManualStream = async () => {
+  const addManualStream = () => {
     if (!session) return
     setError(null)
     const id = crypto.randomUUID()
@@ -1412,7 +1520,7 @@ function RevenueStreamerContent() {
       value_score: 5,
       estimated_months: 3,
       estimated_monthly_revenue_usd: null,
-      rationale: 'Added manually — scores recalculate when you edit title, type, or revenue.',
+      rationale: 'Added manually. Adjust the estimates and scores as you learn more.',
       action_plan: null,
       selected: true,
       included_in_plan: true,
@@ -1422,69 +1530,39 @@ function RevenueStreamerContent() {
       created_goal_id: null,
       created_project_id: null,
     }
-    const scored = applyScoresAfterEdit(draft)
+    const scored = scoreManualStream(draft)
     const nextStreams = [...streamsRef.current, scored]
-    streamsRef.current = nextStreams
-    setStreams(nextStreams)
     setExpandedId(id)
-    try {
-      const res = await fetch(`/api/modules/${MODULE_ID}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId: session.id,
-          status: session.status === 'write' ? 'streams' : session.status,
-          streams: streamsToPayload(nextStreams),
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Could not add stream')
-      setSession(data.session)
-      setStreams(data.streams ?? nextStreams)
-      if (data.lifeContext) setLifeContext(data.lifeContext)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add stream')
-    }
+    saveStreams(nextStreams, [scored], [], session.status === 'write' ? 'streams' : undefined)
   }
 
   const patchStream = (streamId: string, patch: Partial<RsStream>) => {
     if (patch.estimated_monthly_revenue_usd !== undefined) {
       setMonthlyDraft(streamId, '')
     }
-    const manualScoreEdit =
-      patch.difficulty !== undefined ||
-      patch.probability !== undefined ||
-      patch.value_score !== undefined
-    const next = streamsRef.current.map((s) => {
-      if (s.id !== streamId) return s
-      let merged = { ...s, ...patch }
-      if (patch.difficulty !== undefined) merged.difficulty = clampStreamMetric(patch.difficulty)
-      if (patch.probability !== undefined) merged.probability = clampStreamMetric(patch.probability)
-      if (patch.value_score !== undefined) merged.value_score = clampStreamMetric(patch.value_score)
-      const shouldRecalc =
-        !manualScoreEdit &&
-        (patch.title !== undefined ||
-          patch.description !== undefined ||
-          patch.estimated_monthly_revenue_usd !== undefined ||
-          patch.kind !== undefined ||
-          patch.estimated_months !== undefined)
-      if (shouldRecalc) merged = applyScoresAfterEdit(merged)
-      return merged
-    })
-    streamsRef.current = next
-    setStreams(next)
-    saveStreams(next).catch((e) => setError(String(e)))
+    const current = streamsRef.current.find((s) => s.id === streamId)
+    if (!current) return
+    const merged = { ...current, ...patch }
+    if (patch.difficulty !== undefined) merged.difficulty = clampStreamMetric(patch.difficulty)
+    if (patch.probability !== undefined) merged.probability = clampStreamMetric(patch.probability)
+    if (patch.value_score !== undefined) merged.value_score = clampStreamMetric(patch.value_score)
+    saveStreams(
+      streamsRef.current.map((s) => (s.id === streamId ? merged : s)),
+      [merged]
+    )
   }
 
   const removeStream = (streamId: string) => {
     const removeIds = new Set<string>([streamId])
-    for (const s of streams) {
-      if (s.parent_stream_id === streamId) removeIds.add(s.id)
+    for (const id of removeIds) {
+      for (const s of streamsRef.current) {
+        if (s.parent_stream_id === id) removeIds.add(s.id)
+      }
     }
-    const next = streams.filter((s) => !removeIds.has(s.id))
+    const next = streamsRef.current.filter((s) => !removeIds.has(s.id))
     if (expandedId && removeIds.has(expandedId)) setExpandedId(null)
     if (expandedBranchId && removeIds.has(expandedBranchId)) setExpandedBranchId(null)
-    saveStreams(next).catch((e) => setError(String(e)))
+    saveStreams(next, [], [...removeIds])
   }
 
   const toggleBranch = (branchId: string) => {
@@ -1519,7 +1597,7 @@ function RevenueStreamerContent() {
           </div>
           <button
             type="button"
-            disabled={busy || !session}
+            disabled={busy || Boolean(planLoadingId) || !session}
             onClick={() => void saveToHistory()}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
           >
@@ -1531,12 +1609,14 @@ function RevenueStreamerContent() {
         <nav className="flex flex-wrap gap-2 mb-6" aria-label="Revenue Streamer steps">
           {RS_STEPS.map((s) => {
             const isActive = s === step
-            const canOpen = Boolean(session)
+            const canOpen = Boolean(
+              session && (s !== 'complete' || session.plan_committed_at || isActive)
+            )
             return (
               <button
                 key={s}
                 type="button"
-                disabled={!canOpen || busy}
+                disabled={!canOpen || busy || Boolean(planLoadingId)}
                 onClick={() => void goToStep(s)}
                 aria-current={isActive ? 'step' : undefined}
                 title={STEP_META[s].title}
@@ -1554,16 +1634,27 @@ function RevenueStreamerContent() {
           })}
         </nav>
 
-        {error && <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-800 text-sm">{error}</div>}
+        {error && (
+          <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 text-red-800 text-sm">
+            {error}
+          </div>
+        )}
 
-        <section className="bg-white rounded-2xl border shadow-sm p-6 mb-6">
-          <h2 className="text-lg font-semibold">{STEP_META[step].title}</h2>
+        <fieldset
+          disabled={busy || Boolean(planLoadingId)}
+          aria-labelledby="revenue-streamer-step-title"
+          className="bg-white rounded-2xl border shadow-sm p-6 mb-6 min-w-0"
+        >
+          <h2 id="revenue-streamer-step-title" className="text-lg font-semibold">
+            {STEP_META[step].title}
+          </h2>
           <p className="text-sm text-gray-600 mt-1">{STEP_META[step].hint}</p>
 
           {step === 'write' && (
             <div className="mt-4 space-y-4">
               <textarea
                 className="w-full min-h-[220px] rounded-xl border p-4 text-sm"
+                aria-label="Ways you could make money"
                 placeholder="I could freelance… sell… teach… license… consulting… rental… content…"
                 value={streamText}
                 onChange={(e) => setStreamText(e.target.value)}
@@ -1580,6 +1671,12 @@ function RevenueStreamerContent() {
                   write-up unchanged — free, instant.
                 </span>
               </label>
+              {streams.length > 0 && (
+                <p className="text-sm text-gray-600">
+                  Re-analysis keeps your streams, edits, and selections. New suggestions are off
+                  until you choose them.
+                </p>
+              )}
               <button
                 type="button"
                 disabled={busy}
@@ -1591,7 +1688,7 @@ function RevenueStreamerContent() {
                 ) : (
                   <Sparkles className="h-4 w-4" />
                 )}
-                Analyze revenue streams
+                {streams.length ? 'Re-analyze revenue streams' : 'Analyze revenue streams'}
               </button>
             </div>
           )}
@@ -1627,16 +1724,20 @@ function RevenueStreamerContent() {
               <p className="text-xs text-gray-500">
                 One strategic pass with <span className="font-medium">gpt-6-luna</span> on your
                 write-up (not full Advisor profile). Optional short goals/About snippet only. Re-run
-                Analyze with unchanged text to use cache; edit streams below (saved on blur). Value,
-                likelihood, and difficulty are editable (1–10); changing title, type, or revenue
-                recalculates scores unless you set the metrics yourself.
+                Analyze with unchanged text to use cache. Edits save on blur. Value, likelihood, and
+                difficulty are editable (1–10), and changing another field won’t reset them.
               </p>
+              {savingStreams && (
+                <p role="status" className="text-xs text-gray-500">
+                  Saving stream changes…
+                </p>
+              )}
               {streamTree.roots.map((stream) => (
                 <StreamCard
                   key={stream.id}
                   stream={stream}
                   branches={streamTree.children.get(stream.id) ?? []}
-                  recommended={stream.id === recommendedId}
+                  recommendedId={recommendedId}
                   expanded={expandedId === stream.id}
                   expandedBranchId={expandedBranchId}
                   loadingPlan={planLoadingId === stream.id}
@@ -1680,7 +1781,7 @@ function RevenueStreamerContent() {
             <div className="mt-4 space-y-4">
               <div className="grid sm:grid-cols-2 gap-4">
                 <label className="block text-sm">
-                  Revenue goal (USD)
+                  Cumulative revenue goal (USD)
                   <input
                     className="mt-1 w-full border rounded-lg px-3 py-2"
                     value={goalRevenue}
@@ -1698,22 +1799,111 @@ function RevenueStreamerContent() {
                   />
                 </label>
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={runRoadmap}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium"
-              >
-                {busy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <TrendingUp className="h-4 w-4" />
+              <label className="block max-w-sm text-sm">
+                How many streams can you set up at once?
+                <select
+                  className="mt-1 w-full rounded-lg border px-3 py-2"
+                  value={parallelSetups}
+                  onChange={(e) => setParallelSetups(e.target.value === '2' ? 2 : 1)}
+                >
+                  <option value={1}>One at a time</option>
+                  <option value={2}>Up to two in parallel</option>
+                </select>
+              </label>
+              <p className="text-sm text-gray-600">
+                Compare setups for the same streams. Projections use your estimates and show gross
+                revenue before costs or taxes. Parallel setups assume you have capacity for both;
+                ongoing workload is not modeled.
+              </p>
+              {!validGoals && (
+                <p className="text-sm text-red-700">
+                  Enter a valid USD target and a whole timeframe of 1–120 months.
+                </p>
+              )}
+              {validGoals && !comparison.length && (
+                <p className="text-sm text-gray-600">
+                  Turn on “On roadmap” for at least one stream to compare scenarios.
+                </p>
+              )}
+              {comparison.length > 0 &&
+                new Set(
+                  comparison.map(({ roadmap: preview }) =>
+                    preview.segments.map((seg) => seg.stream_id).join(',')
+                  )
+                ).size === 1 && (
+                  <p className="text-sm text-gray-600">
+                    These inputs produce the same order in all three scenarios.
+                  </p>
                 )}
-                Build Gantt roadmap
-              </button>
-              <GanttChart streams={streams} roadmap={roadmap ?? session?.roadmap ?? null} />
+              {comparison.length > 0 && (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {comparison.map(({ scenario, roadmap: preview }) => {
+                    const active = !roadmapDirty && roadmap?.scenario === scenario
+                    const firstWeek = Math.min(...preview.segments.map((seg) => seg.start_week))
+                    const first = preview.segments
+                      .filter((seg) => seg.start_week === firstWeek)
+                      .map((seg) => streams.find((s) => s.id === seg.stream_id)?.title)
+                      .filter(Boolean)
+                      .join(', ')
+                    return (
+                      <article key={scenario} className="rounded-xl border p-3 space-y-2 text-sm">
+                        <h3 className="font-semibold">{ROADMAP_SCENARIOS[scenario].name}</h3>
+                        <p className="text-gray-600">{ROADMAP_SCENARIOS[scenario].focus}</p>
+                        <p>
+                          <strong>Start with:</strong> {first}
+                        </p>
+                        <p>
+                          <strong>First revenue:</strong>{' '}
+                          {preview.first_revenue_week == null
+                            ? preview.missing_estimates
+                              ? 'Not estimable'
+                              : 'None projected'
+                            : `week ${preview.first_revenue_week}`}
+                        </p>
+                        <p>
+                          <strong>Gross in {months ?? 12} months:</strong>{' '}
+                          {formatProjection(preview.projected_cumulative_revenue_usd.at(-1))}
+                        </p>
+                        {rev !== null && (
+                          <p>
+                            {preview.target_week === null
+                              ? 'Target not reached in this horizon'
+                              : `Target reached by week ${preview.target_week}`}
+                          </p>
+                        )}
+                        {!preview.meets_time_goal && (
+                          <p className="text-amber-800">
+                            Not all setups fit or have a known timeframe.
+                          </p>
+                        )}
+                        {!!preview.missing_estimates && (
+                          <p className="text-amber-800">
+                            {preview.missing_estimates} missing estimate(s); excluded from revenue.
+                          </p>
+                        )}
+                        <button
+                          type="button"
+                          disabled={active}
+                          onClick={() => void runRoadmap(scenario)}
+                          className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-700 text-white font-medium disabled:opacity-60"
+                        >
+                          <TrendingUp className="h-4 w-4" />
+                          {active ? 'Current roadmap' : 'Use this roadmap'}
+                        </button>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+              {roadmapDirty && roadmap && (
+                <p className="text-sm text-amber-800">
+                  Inputs have changed. Choose a scenario to update the saved roadmap.
+                </p>
+              )}
+              <GanttChart streams={streams} roadmap={roadmapDirty ? null : roadmap} />
               <button
                 type="button"
+                disabled={!validGoals}
                 onClick={() => goToStep('plan')}
                 className="inline-flex items-center gap-2 text-sky-700 font-medium"
               >
@@ -1725,9 +1915,22 @@ function RevenueStreamerContent() {
           {step === 'plan' && (
             <div className="mt-4 space-y-4">
               <p className="text-sm text-gray-600">
-                Toggle streams above (return to Streams) or use checkboxes on each card. Generate
-                the consolidated plan, then export or add to LifeStacks.
+                “In plan” on the Streams step controls which streams become projects and tasks. The
+                roadmap uses its own “On roadmap” choices.
               </p>
+              {!detailedPlan?.input_hash && (
+                <p className="text-sm text-amber-800">
+                  {detailedPlan
+                    ? 'This legacy plan is preserved below. Regenerate it before exporting or adding to LifeStacks.'
+                    : 'Generate a plan from your current inputs to unlock PDF export and dashboard actions.'}
+                </p>
+              )}
+              {!!session?.plan_committed_at && (
+                <p className="text-sm text-gray-600">
+                  This session was already added to your dashboard. Changes here won’t overwrite
+                  those items.
+                </p>
+              )}
               <div className="flex flex-wrap gap-3">
                 <button
                   type="button"
@@ -1744,7 +1947,7 @@ function RevenueStreamerContent() {
                 </button>
                 <button
                   type="button"
-                  disabled={!detailedPlan && !session?.detailed_plan}
+                  disabled={savingStreams || !detailedPlan?.input_hash}
                   onClick={downloadPdf}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border font-medium"
                 >
@@ -1752,17 +1955,20 @@ function RevenueStreamerContent() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !(detailedPlan || session?.detailed_plan)}
+                  disabled={
+                    busy ||
+                    savingStreams ||
+                    !detailedPlan?.input_hash ||
+                    !!session?.plan_committed_at
+                  }
                   onClick={commitPlan}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-900 text-white font-medium"
                 >
                   Add to dashboard
                 </button>
               </div>
-              {(detailedPlan || session?.detailed_plan) && (
-                <MotionPlan plan={detailedPlan ?? session!.detailed_plan!} streams={streams} />
-              )}
-              <GanttChart streams={streams} roadmap={roadmap ?? session?.roadmap ?? null} />
+              {detailedPlan && <MotionPlan plan={detailedPlan} streams={streams} />}
+              <GanttChart streams={streams} roadmap={roadmap} />
             </div>
           )}
 
@@ -1776,7 +1982,7 @@ function RevenueStreamerContent() {
               </Link>
             </div>
           )}
-        </section>
+        </fieldset>
 
         <section className="bg-white rounded-2xl border p-4">
           <div className="flex items-center justify-between mb-3">
@@ -1785,6 +1991,7 @@ function RevenueStreamerContent() {
             </h3>
             <button
               type="button"
+              disabled={busy || Boolean(planLoadingId)}
               onClick={startNew}
               className="text-sm inline-flex items-center gap-1 text-sky-700"
             >
@@ -1796,7 +2003,7 @@ function RevenueStreamerContent() {
               <li key={h.id}>
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || Boolean(planLoadingId)}
                   className={`text-left w-full rounded p-2 disabled:opacity-60 ${
                     session?.id === h.id ? 'bg-sky-50 ring-1 ring-sky-200' : 'hover:bg-gray-50'
                   }`}

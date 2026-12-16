@@ -222,7 +222,7 @@ USER'S EXISTING DASHBOARD (for context only — never replace these; new items w
 - Goals: ${userData.goals.length}
 - Projects: ${userData.projects.length}
 - Habits: ${userData.habits.length}
-${hasExistingDashboard ? '- User already has dashboard items. Emphasize that confirming will ADD new goals/projects/tasks/habits without removing existing ones.' : '- User has an empty dashboard. Confirming will create their starter setup.'}
+${hasExistingDashboard ? '- User already has dashboard items. Choosing Add to dashboard from the preview adds items without removing existing ones.' : '- User has an empty dashboard. Choosing Add to dashboard from the preview creates their starter setup.'}
 
 STARTER DASHBOARD LIMITS (enforce when consolidating in goals phase):
 ${formatPlanLimitsForPrompt()}
@@ -250,7 +250,7 @@ INSTRUCTIONS:
 8. In tasks phase: ONLY task_ideas (concrete tactics linked to projects) — ask if those first steps are complete
 9. In summary phase, write person_summary (who_you_are, vision, goals, narrative) and life_plan_summary — ask if the Life Plan is complete
 10. When the user just confirmed the previous section, begin this section in detail and still ask if THIS section is complete before advancing again
-11. In confirm phase, do not ask questions — point the user to Take The Next Step (that stores the summary and is when they arrive at their dashboard)
+11. In confirm phase, do not ask questions — point to Review plan, then explain that only Add to dashboard applies the preview. Neither chat confirmation nor review adds dashboard items.
 12. Never mention remaining questions, totals, or how long this will take
 13. Treat tap-chip replies and "Skip this one" as complete answers; skip covered themes and end intake early when you have enough for a Life Plan
 14. On STORY BEATS: ask for scenes (who/where/what happened). Infer goals, blockers, people, and habits from the story — do not ask them to name their conclusions

@@ -26,7 +26,7 @@ function splitRevenueClauses(text: string): string[] {
   const chunks = masked
     .split(/\s*,\s+(?=with\s+a\s+\$|\$|charge\s+)/i)
     .flatMap((part) => part.split(/\s+(?:and\s+)?charge\s+(?:about\s+|around\s+|roughly\s+)?/i))
-    .flatMap((part) => part.split(/\s+with\s+a\s+/i))
+    .flatMap((part) => part.split(/\s+with\s+a\s+(?=\$)/i))
     .map((s) => s.trim())
     .filter((s) => s.length > 6)
 

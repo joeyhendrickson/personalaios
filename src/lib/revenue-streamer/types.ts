@@ -25,12 +25,20 @@ export type RsRoadmapSegment = {
   parallel_group: number
 }
 
+export const RS_SCENARIOS = ['fastest', 'upside', 'best-fit'] as const
+export type RsScenario = (typeof RS_SCENARIOS)[number]
+
 export type RsRoadmap = {
   segments: RsRoadmapSegment[]
   projected_cumulative_revenue_usd: number[]
   notes: string
   meets_revenue_goal: boolean
   meets_time_goal: boolean
+  scenario?: RsScenario
+  parallel_setups?: 1 | 2
+  first_revenue_week?: number | null
+  target_week?: number | null
+  missing_estimates?: number
 }
 
 export type RsPlanAction = {
@@ -45,6 +53,7 @@ export type RsDetailedPlan = {
   executive_summary: string
   actions: RsPlanAction[]
   generated_at: string
+  input_hash?: string
 }
 
 export type RsValueSummary = {
@@ -58,6 +67,7 @@ export type RsValueSummary = {
 
 export type RsSession = {
   id: string
+  revision: number
   user_id: string
   status: RsStep
   stream_text: string

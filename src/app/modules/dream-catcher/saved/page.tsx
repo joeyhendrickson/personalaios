@@ -61,7 +61,6 @@ export default function SavedDreamsPage() {
   const [sessions, setSessions] = useState<SavedSession[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [autofilling, setAutofilling] = useState<string | null>(null)
 
   useEffect(() => {
     fetchSavedSessions()
@@ -79,33 +78,6 @@ export default function SavedDreamsPage() {
       setError(err instanceof Error ? err.message : 'Failed to load saved dreams')
     } finally {
       setLoading(false)
-    }
-  }
-
-  const handleAutofill = async (sessionId: string, goals: any[]) => {
-    setAutofilling(sessionId)
-    try {
-      const response = await fetch('/api/modules/dream-catcher/autofill', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          goals,
-          is_new_user: false, // Always append for saved sessions
-        }),
-      })
-
-      if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to autofill dashboard')
-      }
-
-      const data = await response.json()
-      alert(`Successfully added ${data.goals_added} goals to your dashboard!`)
-      router.push('/dashboard?autofilled=true')
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to autofill dashboard')
-    } finally {
-      setAutofilling(null)
     }
   }
 
@@ -312,33 +284,18 @@ export default function SavedDreamsPage() {
                           Continue
                         </Button>
                       )}
-                      {/* Autofill button - only show if goals exist */}
-                      {session.assessment_data.goals_generated &&
-                        session.assessment_data.goals_generated.length > 0 && (
-                          <Button
-                            onClick={() =>
-                              handleAutofill(
-                                session.id,
-                                session.assessment_data.goals_generated || []
-                              )
-                            }
-                            disabled={autofilling === session.id}
-                            className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                            size="sm"
-                          >
-                            {autofilling === session.id ? (
-                              <>
-                                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                                Adding...
-                              </>
-                            ) : (
-                              <>
-                                <Target className="h-4 w-4 mr-2" />
-                                Add to Dashboard
-                              </>
-                            )}
-                          </Button>
-                        )}
+                      {!!session.assessment_data.goals_generated?.length && (
+                        <Button
+                          asChild
+                          size="sm"
+                          className="flex-1 bg-purple-600 hover:bg-purple-700"
+                        >
+                          <Link href={`/modules/dream-catcher?sessionId=${session.id}&review=1`}>
+                            <Eye className="h-4 w-4 mr-2" />
+                            Review plan
+                          </Link>
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>

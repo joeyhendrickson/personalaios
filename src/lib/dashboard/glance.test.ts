@@ -79,13 +79,21 @@ describe('homepage glance helpers', () => {
     expect(plan.items.map((item) => item.title)).toEqual(['Ship landing page', 'Call investor'])
   })
 
-  it('uses dated goals and projects for upcoming', () => {
+  it('sorts dated goals, projects, and open tasks for upcoming', () => {
     const upcoming = selectUpcoming(
       [{ id: 'g1', title: "Mom's Birthday", status: 'active', target_date: '2099-05-30' }],
       [{ id: 'p1', title: 'Product Launch Prep', is_completed: false, deadline: '2099-05-27' }],
+      [
+        { id: 't1', title: 'Book the venue', status: 'pending', due_date: '2099-05-28' },
+        { id: 't2', title: 'Already done', status: 'completed', due_date: '2099-05-26' },
+      ],
       new Date('2026-05-01T12:00:00Z')
     )
-    expect(upcoming.map((item) => item.title)).toEqual(['Product Launch Prep', "Mom's Birthday"])
+    expect(upcoming.map(({ title, kind }) => ({ title, kind }))).toEqual([
+      { title: 'Product Launch Prep', kind: 'project' },
+      { title: 'Book the venue', kind: 'task' },
+      { title: "Mom's Birthday", kind: 'goal' },
+    ])
   })
 
   it('picks the highest-priority goal as top focus', () => {

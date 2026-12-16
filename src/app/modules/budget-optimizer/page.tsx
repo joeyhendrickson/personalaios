@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { ConnectBankButton } from '@/components/modules/budget-optimizer/connect-bank-button'
 import { NetWorthOverTimeChart } from '@/components/modules/budget-optimizer/NetWorthOverTimeChart'
@@ -62,6 +62,12 @@ import {
 } from '@/lib/budget/net-worth-period-change'
 import { AnalysisHealthSection } from '@/components/modules/budget-optimizer/AnalysisHealthSection'
 import { TaxAdvisorTab } from '@/components/modules/budget-optimizer/TaxAdvisorTab'
+import {
+  WeeklyCashFlow,
+  type CashFlowReview,
+} from '@/components/modules/budget-optimizer/WeeklyCashFlow'
+import { loadCashFlowLedger } from '@/lib/budget/load-cash-flow-ledger'
+import { formatCashFlowRange } from '@/lib/budget/weekly-cash-flow'
 
 interface BankConnection {
   id: string
@@ -841,6 +847,10 @@ function AccountabilityQuestionCard({
 export default function BudgetOptimizerModule() {
   const [connections, setConnections] = useState<BankConnection[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [cashFlowReview, setCashFlowReview] = useState<CashFlowReview | null>(null)
+  const [cashFlowLedgerError, setCashFlowLedgerError] = useState(false)
+  const cashFlowDestination = useRef<string | null>(null)
+  const transactionLoadVersion = useRef(0)
   const [transactionsPagination, setTransactionsPagination] = useState<{
     hasMore: boolean
     total: number | null
@@ -957,6 +967,11 @@ export default function BudgetOptimizerModule() {
     () => summarizeLedgerTransactions(transactions, transactionRules),
     [transactions, transactionRules]
   )
+  const displayedTransactions = useMemo(() => {
+    if (!cashFlowReview?.filter) return transactions
+    const ids = new Set(cashFlowReview.filter.ids)
+    return transactions.filter((tx) => ids.has(tx.id))
+  }, [cashFlowReview, transactions])
 
   const [netWorthPoints, setNetWorthPoints] = useState<{ date: string; netWorth: number }[]>([])
   const [netWorthFirstConnection, setNetWorthFirstConnection] = useState<string | null>(null)
@@ -987,6 +1002,31 @@ export default function BudgetOptimizerModule() {
     start: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     end: new Date().toISOString().split('T')[0],
   })
+  const openCashFlowTransactions = (review: CashFlowReview) => {
+    cashFlowDestination.current = 'budget-transactions-heading'
+    transactionLoadVersion.current++
+    setCashFlowReview(review)
+    setCashFlowLedgerError(false)
+    setSelectedTransactionId(review.filter?.ids.length === 1 ? review.filter.ids[0] : null)
+    setTransactions([])
+    setIsLoading(true)
+    setDateRange(review.range)
+    setActiveTab('transactions')
+  }
+  const openCashFlowPlanning = (kind: 'income' | 'expense') => {
+    cashFlowDestination.current = `budget-expected-${kind}-heading`
+    setActiveTab('income-expenses')
+  }
+
+  useEffect(() => {
+    const id = cashFlowDestination.current
+    if (!id) return
+    const heading = document.getElementById(id)
+    if (heading) {
+      cashFlowDestination.current = null
+      heading.focus()
+    }
+  }, [activeTab])
   const [analysisDateRange, setAnalysisDateRange] = useState({
     start: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
     end: new Date().toISOString().split('T')[0],
@@ -1164,18 +1204,26 @@ export default function BudgetOptimizerModule() {
   // Auto-sync and load transactions when transactions tab is opened or date range changes
   useEffect(() => {
     if (activeTab === 'transactions' && dateRange.start && dateRange.end) {
+      let cancelled = false
+      const controller = new AbortController()
       // First sync from Plaid, then load from database
       const syncAndLoad = async () => {
+        // A cash-flow drilldown reviews the stored ledger. Sync remains available explicitly.
+        if (cashFlowReview) {
+          await loadTransactionsForCashFlow(controller.signal)
+          return
+        }
         // Fetch connections fresh to ensure we have the latest
         const currentConnections = await fetch('/api/budget/connections')
           .then((res) => res.json())
           .then((data) => data.connections || [])
           .catch(() => [])
 
-        if (currentConnections.length > 0) {
+        if (!cancelled && currentConnections.length > 0) {
           // Sync transactions from Plaid for the selected date range (silently, without alerts)
           try {
             for (const connection of currentConnections) {
+              if (cancelled) return
               if (connection.status === 'active') {
                 try {
                   await fetch('/api/modules/budget-optimizer/plaid/sync-transactions', {
@@ -1198,9 +1246,13 @@ export default function BudgetOptimizerModule() {
           }
         }
         // Load transactions from database after sync
-        await loadTransactions()
+        if (!cancelled) await loadTransactions()
       }
-      syncAndLoad()
+      void syncAndLoad()
+      return () => {
+        cancelled = true
+        controller.abort()
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, dateRange.start, dateRange.end])
@@ -1677,12 +1729,35 @@ export default function BudgetOptimizerModule() {
     setEditingRuleId(rule.id)
   }
 
+  const loadTransactionsForCashFlow = async (signal?: AbortSignal) => {
+    const loadVersion = ++transactionLoadVersion.current
+    setIsLoading(true)
+    setCashFlowLedgerError(false)
+    setTransactionsPagination({ hasMore: false, total: null, nextOffset: 0 })
+    try {
+      const rows = await loadCashFlowLedger<Transaction>(dateRange, signal)
+      if (transactionLoadVersion.current === loadVersion && !signal?.aborted) {
+        setTransactions(collapseLedgerDuplicates(rows))
+      }
+    } catch (error) {
+      if (transactionLoadVersion.current === loadVersion && !signal?.aborted) {
+        console.error('Error loading cash-flow transactions:', error)
+        setCashFlowLedgerError(true)
+        setTransactions([])
+      }
+    } finally {
+      if (transactionLoadVersion.current === loadVersion) setIsLoading(false)
+    }
+  }
+
   const loadTransactions = async () => {
     if (!dateRange.start || !dateRange.end) {
       console.warn('Date range not set, skipping transaction load')
       return
     }
+    if (cashFlowReview) return loadTransactionsForCashFlow()
 
+    const loadVersion = ++transactionLoadVersion.current
     setIsLoading(true)
     setTransactionsPagination({ hasMore: false, total: null, nextOffset: 0 })
     try {
@@ -1723,6 +1798,7 @@ export default function BudgetOptimizerModule() {
       })
       const visibleTransactions = collapseLedgerDuplicates(uniqueTransactions)
 
+      if (transactionLoadVersion.current !== loadVersion) return
       setTransactions(visibleTransactions)
       setTransactionsPagination({
         hasMore: false,
@@ -1731,9 +1807,9 @@ export default function BudgetOptimizerModule() {
       })
     } catch (error) {
       console.error('Error loading transactions:', error)
-      setTransactions([])
+      if (transactionLoadVersion.current === loadVersion) setTransactions([])
     } finally {
-      setIsLoading(false)
+      if (transactionLoadVersion.current === loadVersion) setIsLoading(false)
     }
   }
 
@@ -2918,7 +2994,10 @@ export default function BudgetOptimizerModule() {
             </div>
             <div className="flex items-center space-x-3">
               <button
-                onClick={() => setActiveTab('settings')}
+                onClick={() => {
+                  setCashFlowReview(null)
+                  setActiveTab('settings')
+                }}
                 className="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-gray-300 bg-white hover:bg-gray-50 h-9 rounded-md px-3"
               >
                 <Settings className="h-4 w-4" />
@@ -2944,7 +3023,10 @@ export default function BudgetOptimizerModule() {
               ].map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
-                  onClick={() => setActiveTab(id as any)}
+                  onClick={() => {
+                    if (id !== 'transactions') setCashFlowReview(null)
+                    setActiveTab(id as typeof activeTab)
+                  }}
                   className={`flex items-center space-x-2 py-4 px-1 border-b-2 font-medium text-sm ${
                     activeTab === id
                       ? 'border-blue-500 text-blue-600'
@@ -2962,6 +3044,7 @@ export default function BudgetOptimizerModule() {
         {/* Overview Tab */}
         {activeTab === 'overview' && (
           <div className="space-y-6">
+            <WeeklyCashFlow onReview={openCashFlowTransactions} onPlan={openCashFlowPlanning} />
             {/* Summary Section */}
             {(connections.length > 0 || manualAccounts.length > 0) && (
               <div className="bg-gradient-to-r from-[hsl(var(--brand-gold-50))] to-[hsl(var(--brand-gold-100))] rounded-lg border border-blue-200 p-6">
@@ -3424,7 +3507,11 @@ export default function BudgetOptimizerModule() {
             {/* Expected Income Section */}
             <div className="bg-white rounded-lg border border-gray-200 p-6">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold flex items-center">
+                <h2
+                  id="budget-expected-income-heading"
+                  tabIndex={-1}
+                  className="text-xl font-semibold flex items-center"
+                >
                   <TrendingUp className="h-5 w-5 mr-2 text-green-600" />
                   Expected Income
                 </h2>
@@ -3527,7 +3614,11 @@ export default function BudgetOptimizerModule() {
             {/* Expected Expenses Section */}
             <div className="bg-white rounded-lg border border-gray-200 p-6">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold flex items-center">
+                <h2
+                  id="budget-expected-expense-heading"
+                  tabIndex={-1}
+                  className="text-xl font-semibold flex items-center"
+                >
                   <TrendingDown className="h-5 w-5 mr-2 text-red-600" />
                   Expected Expenses
                 </h2>
@@ -4292,7 +4383,11 @@ export default function BudgetOptimizerModule() {
 
               <div className="bg-white rounded-lg border border-gray-200 p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-                  <h2 className="text-xl font-semibold flex items-center">
+                  <h2
+                    id="budget-transactions-heading"
+                    tabIndex={-1}
+                    className="text-xl font-semibold flex items-center"
+                  >
                     <CreditCard className="h-5 w-5 mr-2" />
                     Transactions
                   </h2>
@@ -4301,7 +4396,10 @@ export default function BudgetOptimizerModule() {
                     <input
                       type="date"
                       value={dateRange.start}
-                      onChange={(e) => setDateRange((prev) => ({ ...prev, start: e.target.value }))}
+                      onChange={(e) => {
+                        setCashFlowReview(null)
+                        setDateRange((prev) => ({ ...prev, start: e.target.value }))
+                      }}
                       className="px-3 py-1 border border-gray-300 rounded text-sm"
                     />
                   </div>
@@ -4310,13 +4408,35 @@ export default function BudgetOptimizerModule() {
                     <input
                       type="date"
                       value={dateRange.end}
-                      onChange={(e) => setDateRange((prev) => ({ ...prev, end: e.target.value }))}
+                      onChange={(e) => {
+                        setCashFlowReview(null)
+                        setDateRange((prev) => ({ ...prev, end: e.target.value }))
+                      }}
                       className="px-3 py-1 border border-gray-300 rounded text-sm"
                     />
                   </div>
                 </div>
 
-                {flaggedTransactions.length > 0 && (
+                {cashFlowReview && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 p-3 text-sm text-gray-700 dark:border-blue-900/60 dark:text-gray-200">
+                    <p>
+                      <strong>Cash-flow review:</strong>{' '}
+                      {cashFlowReview.filter && `${cashFlowReview.filter.label} · `}
+                      {formatCashFlowRange(cashFlowReview.range)}
+                    </p>
+                    {cashFlowReview.filter && (
+                      <button
+                        type="button"
+                        className="font-medium underline underline-offset-2"
+                        onClick={() => setCashFlowReview({ range: cashFlowReview.range })}
+                      >
+                        Show all transactions for this week
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!cashFlowReview?.filter && flaggedTransactions.length > 0 && (
                   <div className="budget-flagged-panel mb-6 rounded-lg border p-0">
                     <button
                       onClick={() => setShowFlaggedSection(!showFlaggedSection)}
@@ -4373,7 +4493,20 @@ export default function BudgetOptimizerModule() {
                   </div>
                 )}
 
-                {transactions.length === 0 ? (
+                {cashFlowReview && isLoading ? (
+                  <p role="status" className="py-6 text-sm text-gray-600 dark:text-gray-300">
+                    Loading transactions for this week…
+                  </p>
+                ) : cashFlowReview && cashFlowLedgerError ? (
+                  <p role="status" className="py-6 text-sm text-gray-700 dark:text-gray-200">
+                    Couldn’t load the ledger for this week. Try Refresh.
+                  </p>
+                ) : cashFlowReview?.filter && displayedTransactions.length === 0 ? (
+                  <p className="py-6 text-sm text-gray-700 dark:text-gray-200">
+                    These transactions are no longer in the visible ledger for this week. Return to
+                    Overview to update the comparison.
+                  </p>
+                ) : transactions.length === 0 ? (
                   <div className="text-center py-8">
                     <CreditCard className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                     <h3 className="text-lg font-medium text-gray-900 mb-2">
@@ -4396,6 +4529,12 @@ export default function BudgetOptimizerModule() {
                   </div>
                 ) : (
                   <div>
+                    {cashFlowReview?.filter && (
+                      <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">
+                        Totals are for the full week. The list below shows the transactions behind
+                        this change.
+                      </p>
+                    )}
                     <div
                       className={`mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3 ${isLoading ? 'opacity-70' : ''}`}
                     >
@@ -4454,11 +4593,13 @@ export default function BudgetOptimizerModule() {
                           {formatCurrency(transactionPeriodSummary.netProfit)}
                         </p>
                         <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-                          {dateRange.start && dateRange.end
-                            ? `${new Date(dateRange.start).toLocaleDateString()} – ${new Date(
-                                dateRange.end
-                              ).toLocaleDateString()}`
-                            : 'Selected period'}
+                          {cashFlowReview
+                            ? formatCashFlowRange(cashFlowReview.range)
+                            : dateRange.start && dateRange.end
+                              ? `${new Date(dateRange.start).toLocaleDateString()} – ${new Date(
+                                  dateRange.end
+                                ).toLocaleDateString()}`
+                              : 'Selected period'}
                           {transactionPeriodSummary.transferCount > 0 && (
                             <span>
                               {' '}
@@ -4471,16 +4612,17 @@ export default function BudgetOptimizerModule() {
                     </div>
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
                       <span className="text-sm text-gray-600">
-                        Showing {transactions.length.toLocaleString()} transaction
-                        {transactions.length !== 1 ? 's' : ''}
-                        {transactionsPagination.total != null &&
+                        Showing {displayedTransactions.length.toLocaleString()} transaction
+                        {displayedTransactions.length !== 1 ? 's' : ''}
+                        {!cashFlowReview?.filter &&
+                          transactionsPagination.total != null &&
                           transactions.length < transactionsPagination.total && (
                             <span className="text-amber-700">
                               {' '}
                               of {transactionsPagination.total.toLocaleString()}
                             </span>
                           )}
-                        {dateRange.start && dateRange.end && (
+                        {!cashFlowReview && dateRange.start && dateRange.end && (
                           <span>
                             {' '}
                             from {new Date(dateRange.start).toLocaleDateString()} to{' '}
@@ -4522,7 +4664,7 @@ export default function BudgetOptimizerModule() {
                         WebkitOverflowScrolling: 'touch',
                       }}
                     >
-                      {transactions.map((transaction) => {
+                      {displayedTransactions.map((transaction) => {
                         if (!transaction?.id) return null
 
                         const classified = classifyTransactionForLedger(
@@ -4594,7 +4736,12 @@ export default function BudgetOptimizerModule() {
                                 <h4 className="font-medium truncate">{transaction.name}</h4>
                                 <p className="text-sm text-gray-600">
                                   {transaction.bank_accounts?.name} •{' '}
-                                  {new Date(transaction.date).toLocaleDateString()}
+                                  {cashFlowReview
+                                    ? formatCashFlowRange({
+                                        start: transaction.date,
+                                        end: transaction.date,
+                                      })
+                                    : new Date(transaction.date).toLocaleDateString()}
                                   {transaction.pending && (
                                     <span className="text-yellow-600 ml-2">• Pending</span>
                                   )}
@@ -4602,6 +4749,19 @@ export default function BudgetOptimizerModule() {
                               </div>
                             </div>
                             <div className="flex items-center gap-2 flex-shrink-0">
+                              {cashFlowReview?.filter && !isSelected && (
+                                <button
+                                  type="button"
+                                  className="budget-gold-btn-outline px-2 py-1 text-xs"
+                                  aria-label={`Correct transaction: ${transaction.name}`}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    setSelectedTransactionId(transaction.id)
+                                  }}
+                                >
+                                  Correct
+                                </button>
+                              )}
                               {isSelected && (
                                 <div
                                   className="flex flex-col items-end gap-2"

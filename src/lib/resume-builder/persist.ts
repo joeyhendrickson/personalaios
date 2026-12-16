@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { readSessionCache, writeSessionCache } from '@/lib/ai/session-cache'
+import { resolveExperienceEvidence, type EvidenceAnchor } from './evidence'
 import type {
   ResumeBuilderGeneration,
   ResumeBuilderGenerationListItem,
@@ -7,11 +9,16 @@ import type {
   ResumeStrategy,
 } from './types'
 import { sanitizeJsonForStorage, sanitizeResumeStorageText } from './sanitize-text'
+import { resumeDocumentSchema } from './validate'
 
 export const RB_MIGRATION_HINT =
   'Resume Builder is not set up in the database yet. Apply supabase/migrations/105_resume_builder.sql in the Supabase SQL editor, then try again.'
 
 export { isMissingResumeBuilderTable } from './errors'
+
+const CACHE_KEY = 'resume_generation_cache'
+// Bump when generation semantics change so the previous output isn't reused.
+const CACHE_VERSION = 1
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : ''
@@ -40,32 +47,53 @@ export function mapSource(row: Record<string, unknown>): ResumeBuilderSource {
   }
 }
 
-export function mapGeneration(row: Record<string, unknown>): ResumeBuilderGeneration {
+export function mapGeneration(
+  row: Record<string, unknown>,
+  sources?: ResumeBuilderSource[]
+): ResumeBuilderGeneration {
+  const parsed = resumeDocumentSchema.safeParse(row.resume_document)
+  const document = parsed.success
+    ? parsed.data
+    : {
+        contact: { name: '' },
+        headline: '',
+        summary: '',
+        key_highlights: [],
+        skills: [],
+        experience: [],
+        education: [],
+      }
+  const stored = (row.strategy ?? {}) as Record<string, unknown>
+  const strategy: ResumeStrategy = {
+    ats_keywords: asStringArray(stored.ats_keywords),
+    keywords_woven: asStringArray(stored.keywords_woven),
+    interview_hooks: asStringArray(stored.interview_hooks),
+    recruiter_notes: asStringArray(stored.recruiter_notes),
+    gaps_to_address: asStringArray(stored.gaps_to_address),
+    application_tips: asStringArray(stored.application_tips),
+  }
+  const sourceIds = asStringArray(row.source_ids)
+  const evidenceAnchors = Array.isArray(stored.evidence_anchors)
+    ? stored.evidence_anchors.filter(
+        (value): value is EvidenceAnchor =>
+          value &&
+          typeof value === 'object' &&
+          Number.isInteger(value.start) &&
+          Number.isInteger(value.end)
+      )
+    : []
   return {
     id: asString(row.id),
     user_id: asString(row.user_id),
     target_role: asString(row.target_role),
     company_name: asString(row.company_name),
     job_description: asString(row.job_description),
-    resume_document: (row.resume_document as ResumeDocument) ?? {
-      contact: { name: '' },
-      headline: '',
-      summary: '',
-      key_highlights: [],
-      skills: [],
-      experience: [],
-      education: [],
-    },
-    strategy: (row.strategy as ResumeStrategy) ?? {
-      match_score: 0,
-      ats_keywords: [],
-      keywords_woven: [],
-      interview_hooks: [],
-      recruiter_notes: [],
-      gaps_to_address: [],
-      application_tips: [],
-    },
-    source_ids: asStringArray(row.source_ids),
+    resume_document: document,
+    strategy,
+    experience_evidence: sources
+      ? resolveExperienceEvidence(document, sources, sourceIds, evidenceAnchors)
+      : [],
+    source_ids: sourceIds,
     created_at: asString(row.created_at),
     updated_at: asString(row.updated_at),
   }
@@ -74,15 +102,12 @@ export function mapGeneration(row: Record<string, unknown>): ResumeBuilderGenera
 export function mapGenerationListItem(
   row: Record<string, unknown>
 ): ResumeBuilderGenerationListItem {
-  const doc = row.resume_document as ResumeDocument | undefined
-  const strategy = row.strategy as ResumeStrategy | undefined
   return {
     id: asString(row.id),
     target_role: asString(row.target_role),
     company_name: asString(row.company_name),
-    match_score: strategy?.match_score ?? null,
     created_at: asString(row.created_at),
-    headline: doc?.headline ?? '',
+    headline: asString(row.headline),
   }
 }
 
@@ -157,7 +182,7 @@ export async function listGenerations(
 ): Promise<ResumeBuilderGenerationListItem[]> {
   const { data, error } = await supabase
     .from('resume_builder_generations')
-    .select('id, target_role, company_name, resume_document, strategy, created_at')
+    .select('id, target_role, company_name, headline:resume_document->>headline, created_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(limit)
@@ -169,7 +194,8 @@ export async function listGenerations(
 export async function loadGeneration(
   supabase: SupabaseClient,
   userId: string,
-  generationId: string
+  generationId: string,
+  sources?: ResumeBuilderSource[]
 ): Promise<ResumeBuilderGeneration | null> {
   const { data, error } = await supabase
     .from('resume_builder_generations')
@@ -179,7 +205,27 @@ export async function loadGeneration(
     .maybeSingle()
   if (error) throw error
   if (!data) return null
-  return mapGeneration(data as Record<string, unknown>)
+  return mapGeneration(data as Record<string, unknown>, sources)
+}
+
+export async function findCachedGeneration(
+  supabase: SupabaseClient,
+  userId: string,
+  inputHash: string,
+  sources: ResumeBuilderSource[]
+): Promise<ResumeBuilderGeneration | null> {
+  const { data, error } = await supabase
+    .from('resume_builder_generations')
+    .select('*')
+    .eq('user_id', userId)
+    .eq(`strategy->${CACHE_KEY}->>inputHash`, inputHash)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  if (!data || !readSessionCache<boolean>(data.strategy, CACHE_KEY, inputHash, CACHE_VERSION))
+    return null
+  return mapGeneration(data, sources)
 }
 
 export async function insertGeneration(
@@ -191,7 +237,9 @@ export async function insertGeneration(
     job_description: string
     resume_document: ResumeDocument
     strategy: ResumeStrategy
-    source_ids: string[]
+    sources: ResumeBuilderSource[]
+    evidenceAnchors: EvidenceAnchor[]
+    inputHash: string
   }
 ): Promise<ResumeBuilderGeneration> {
   const { data, error } = await supabase
@@ -201,29 +249,36 @@ export async function insertGeneration(
       target_role: sanitizeResumeStorageText(input.target_role),
       company_name: sanitizeResumeStorageText(input.company_name),
       job_description: sanitizeResumeStorageText(input.job_description),
-      resume_document: sanitizeJsonForStorage(input.resume_document),
-      strategy: sanitizeJsonForStorage(input.strategy),
-      source_ids: input.source_ids,
+      // Generation verifies anchors against this already-sanitized document.
+      resume_document: input.resume_document,
+      strategy: {
+        ...sanitizeJsonForStorage(input.strategy),
+        evidence_anchors: input.evidenceAnchors,
+        ...writeSessionCache(null, CACHE_KEY, input.inputHash, CACHE_VERSION, true),
+      },
+      source_ids: input.sources.map((source) => source.id),
     })
     .select('*')
     .single()
   if (error) throw error
-  return mapGeneration(data as Record<string, unknown>)
+  return mapGeneration(data as Record<string, unknown>, input.sources)
 }
 
 export async function updateGenerationDocument(
   supabase: SupabaseClient,
   userId: string,
   generationId: string,
-  resume_document: ResumeDocument
-): Promise<ResumeBuilderGeneration> {
-  const { data, error } = await supabase
+  resume_document: ResumeDocument,
+  updatedAt?: string,
+  sources?: ResumeBuilderSource[]
+): Promise<ResumeBuilderGeneration | null> {
+  const query = supabase
     .from('resume_builder_generations')
-    .update({ resume_document: sanitizeJsonForStorage(resume_document) })
+    .update({ resume_document })
     .eq('user_id', userId)
     .eq('id', generationId)
-    .select('*')
-    .single()
+  if (updatedAt) query.eq('updated_at', updatedAt)
+  const { data, error } = await query.select('*').maybeSingle()
   if (error) throw error
-  return mapGeneration(data as Record<string, unknown>)
+  return data ? mapGeneration(data as Record<string, unknown>, sources) : null
 }

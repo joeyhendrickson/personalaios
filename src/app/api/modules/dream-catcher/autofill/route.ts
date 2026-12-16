@@ -6,7 +6,7 @@ import {
   generateOnboardingPlan,
   type OnboardingPlan,
 } from '@/lib/dream-catcher/generate-onboarding-plan'
-import { normalizeOnboardingPlan } from '@/lib/dream-catcher/normalize-onboarding-plan'
+import { dashboardCommitIntent } from '@/lib/dream-catcher/dashboard-commit-intent'
 import {
   saveDreamCatcherSession,
   type DreamCatcherConversationMessage,
@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
       vision_statement,
       is_new_user = false,
       plan: prebuiltPlan,
+      confirm_add_to_dashboard,
       conversation_messages: topLevelMessages,
       session_source: bodySessionSource,
     }: {
@@ -67,11 +68,25 @@ export async function POST(request: NextRequest) {
       vision_statement?: string
       is_new_user?: boolean
       plan?: OnboardingPlan
+      confirm_add_to_dashboard?: boolean
       conversation_messages?: DreamCatcherConversationMessage[]
       session_source?: 'onboarding' | 'dream_catcher' | 'fear_catcher'
     } = body
 
     const raw = assessment_data ?? body
+    const intent = dashboardCommitIntent({
+      confirmed: confirm_add_to_dashboard,
+      plan: prebuiltPlan,
+      source: bodySessionSource,
+      assessmentSource: assessment_data?.session_source,
+    })
+    if (intent.kind === 'reject') {
+      return NextResponse.json(
+        { error: 'Review a valid plan and choose Add to dashboard first.' },
+        { status: 400 }
+      )
+    }
+
     const planInput = assessmentDataToPlanInput(raw)
 
     if (!planInput.seedGoals?.length) {
@@ -82,12 +97,7 @@ export async function POST(request: NextRequest) {
       planInput.visionStatement = vision_statement
     }
 
-    let plan: OnboardingPlan
-    if (prebuiltPlan) {
-      plan = normalizeOnboardingPlan(prebuiltPlan) ?? (await generateOnboardingPlan(planInput))
-    } else {
-      plan = await generateOnboardingPlan(planInput)
-    }
+    const plan = intent.kind === 'reviewed' ? intent.plan : await generateOnboardingPlan(planInput)
 
     const visionImageUrl =
       typeof raw.vision_image_url === 'string' ? raw.vision_image_url.trim() : ''
@@ -138,12 +148,13 @@ export async function POST(request: NextRequest) {
     const conversation_messages = topLevelMessages?.length ? topLevelMessages : embeddedMessages
 
     const sessionSource =
-      bodySessionSource ??
-      (is_new_user
-        ? 'onboarding'
-        : raw.session_source === 'fear_catcher'
-          ? 'fear_catcher'
-          : 'dream_catcher')
+      intent.kind === 'legacy_fear_catcher'
+        ? 'fear_catcher'
+        : is_new_user
+          ? 'onboarding'
+          : raw.session_source === 'fear_catcher' || raw.session_source === 'onboarding'
+            ? raw.session_source
+            : 'dream_catcher'
 
     let saved_session_id: string | undefined
     const saveResult = await saveDreamCatcherSession(supabase, user.id, {

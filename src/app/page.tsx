@@ -303,9 +303,14 @@ export default function HomePage() {
             </div>
           </div>
           <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-7xl font-bold text-white mb-4 sm:mb-6 leading-tight tracking-tight px-2">
-            {t('home.tagline').split(',')[0]},
+            {t('home.tagline')
+              .split(/\s*:\s*/)[0]
+              .trim()}
+            :
             <br />
-            {t('home.tagline').split(',')[1]}
+            {t('home.tagline')
+              .split(/\s*:\s*/)[1]
+              ?.trim()}
           </h1>
           <p className="text-base sm:text-lg md:text-xl lg:text-2xl text-gray-400 max-w-3xl mx-auto mb-8 sm:mb-10 md:mb-12 leading-relaxed px-4">
             {t('home.subtitle')}

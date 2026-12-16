@@ -36,7 +36,7 @@ export function classifyTransactionForLedger(
   }
 }
 
-function transactionMagnitude(tx: BudgetTransactionForActuals): number {
+export function ledgerTransactionMagnitude(tx: BudgetTransactionForActuals): number {
   const sourceAmount =
     tx.source_amount != null && Number.isFinite(Number(tx.source_amount))
       ? Number(tx.source_amount)
@@ -58,7 +58,7 @@ export function summarizeLedgerTransactions(
 
   for (const tx of transactions) {
     const kind = resolveBudgetTransactionKind(tx, rules)
-    const magnitude = transactionMagnitude(tx)
+    const magnitude = ledgerTransactionMagnitude(tx)
 
     if (kind === 'income') {
       incomeTotal += magnitude

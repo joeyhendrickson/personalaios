@@ -2,28 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { z } from 'zod'
 import { syncSobrietyBadges } from '@/lib/sobriety/award'
-
-const confirmSchema = z.object({
-  places: z
-    .array(
-      z.object({
-        merchant_name: z.string().min(1).max(200),
-        category: z.enum(['bar', 'restaurant', 'other']),
-        visit_count: z.number().int().min(1).optional(),
-        total_spend: z.number().min(0).optional(),
-        last_seen_date: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .nullable()
-          .optional(),
-        sample_dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional(),
-        transaction_ids: z.array(z.string()).optional(),
-        add_dates_to_log: z.boolean().optional(),
-      })
-    )
-    .min(1)
-    .max(40),
-})
+import { placeReviewSchema, reviewVisitDates } from '@/lib/sobriety/place-review'
 
 const patchSchema = z.object({
   id: z.string().uuid(),
@@ -42,9 +21,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const body = confirmSchema.parse(await request.json())
+    const body = placeReviewSchema.parse(await request.json())
     const savedPlaces = []
     const addedLogDates: string[] = []
+    const unchangedLogDates: string[] = []
 
     for (const place of body.places) {
       const { data: row, error } = await supabase
@@ -66,60 +46,53 @@ export async function POST(request: NextRequest) {
         .single()
 
       if (error || !row) {
-        console.error('Failed to upsert influence place:', error)
-        continue
+        throw new Error(error?.message ?? 'Could not save place')
       }
       savedPlaces.push(row)
 
-      const dates = place.sample_dates?.length
-        ? place.sample_dates
-        : place.last_seen_date
-          ? [place.last_seen_date]
-          : []
+      const confirmed = new Map(place.confirmed_drinks.map(({ date, count }) => [date, count]))
+      for (const visitDate of reviewVisitDates(place)) {
+        const count = confirmed.get(visitDate)
+        let added = false
+        if (count !== undefined) {
+          // Insert only. An existing check-in wins even if it arrived during review.
+          const { data: entry, error: logError } = await supabase
+            .from('sobriety_daily_logs')
+            .upsert(
+              {
+                user_id: user.id,
+                log_date: visitDate,
+                drank: true,
+                drink_count: count,
+                source: 'budget_place',
+              },
+              { onConflict: 'user_id,log_date', ignoreDuplicates: true }
+            )
+            .select('id')
+            .maybeSingle()
+          if (logError) throw new Error(logError.message)
+          added = Boolean(entry)
+          ;(added ? addedLogDates : unchangedLogDates).push(visitDate)
+        }
 
-      for (const visitDate of dates) {
-        await supabase.from('sobriety_place_visits').insert({
+        const { error: visitError } = await supabase.from('sobriety_place_visits').insert({
           user_id: user.id,
           place_id: row.id,
           transaction_id: place.transaction_ids?.[0] ?? null,
           visit_date: visitDate,
           amount: place.total_spend ?? null,
           merchant_name: place.merchant_name,
-          added_to_log: Boolean(place.add_dates_to_log),
+          added_to_log: added,
         })
-
-        if (!place.add_dates_to_log) continue
-
-        const { data: existing } = await supabase
-          .from('sobriety_daily_logs')
-          .select('id, drank, drink_count, points_awarded, notes')
-          .eq('user_id', user.id)
-          .eq('log_date', visitDate)
-          .maybeSingle()
-
-        if (existing?.drank) continue
-
-        const payload: Record<string, unknown> = {
-          user_id: user.id,
-          log_date: visitDate,
-          drank: true,
-          drink_count: Math.max(existing?.drink_count || 0, 1),
-          notes: existing?.notes || `Added from Budget Master place: ${place.merchant_name}`,
-          source: 'budget_place',
-        }
-        if (!existing) payload.points_awarded = 0
-
-        await supabase
-          .from('sobriety_daily_logs')
-          .upsert(payload, { onConflict: 'user_id,log_date' })
-        addedLogDates.push(visitDate)
+        if (visitError) throw new Error(visitError.message)
       }
     }
 
     const newBadges = await syncSobrietyBadges(supabase, user.id)
     return NextResponse.json({
       places: savedPlaces,
-      addedLogDates: [...new Set(addedLogDates)],
+      addedLogDates,
+      unchangedLogDates,
       newBadges,
       success: true,
     })

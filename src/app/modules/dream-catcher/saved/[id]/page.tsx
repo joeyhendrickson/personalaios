@@ -140,12 +140,21 @@ export default function SavedDreamDetailPage() {
                 </span>
               </div>
             </div>
-            <Button
-              variant="outline"
-              onClick={() => router.push(`/modules/dream-catcher?sessionId=${session.id}`)}
-            >
-              Continue in Dream Catcher
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => router.push(`/modules/dream-catcher?sessionId=${session.id}`)}
+              >
+                Continue in Dream Catcher
+              </Button>
+              {!!data.goals_generated?.length && (
+                <Button asChild>
+                  <Link href={`/modules/dream-catcher?sessionId=${session.id}&review=1`}>
+                    Review plan
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>

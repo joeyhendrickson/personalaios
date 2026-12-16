@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
+import { hashSessionInput } from '@/lib/ai/session-cache'
 import { createClient } from '@/lib/supabase/server'
 import { generateTailoredResume } from '@/lib/resume-builder/generate'
 import {
+  findCachedGeneration,
   insertGeneration,
   isMissingResumeBuilderTable,
   listSources,
@@ -20,7 +22,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = generateResumeSchema.parse(await request.json())
+    const parsed = generateResumeSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Check the role, job description, and selected resumes.' },
+        { status: 400 }
+      )
+    }
+    const body = parsed.data
     const allSources = await listSources(supabase, user.id)
     if (allSources.length === 0) {
       return NextResponse.json(
@@ -29,24 +38,52 @@ export async function POST(request: Request) {
       )
     }
 
-    const selected =
-      body.source_ids && body.source_ids.length > 0
-        ? allSources.filter((source) => body.source_ids!.includes(source.id))
-        : allSources
+    const requestedIds = new Set(body.source_ids)
+    const selected = requestedIds.size
+      ? allSources.filter((source) => requestedIds.has(source.id))
+      : allSources
 
-    if (selected.length === 0) {
+    if (requestedIds.size && selected.length !== requestedIds.size) {
       return NextResponse.json(
-        { error: 'Selected resume sources were not found.' },
+        { error: 'One or more selected resume sources were not found.' },
         { status: 400 }
       )
     }
 
+    const inputHash = hashSessionInput([
+      body.target_role,
+      body.company_name,
+      body.job_description,
+      ...selected.flatMap((source) => [
+        source.id,
+        source.updated_at,
+        source.title,
+        source.file_name,
+        source.content_text,
+      ]),
+    ])
+    if (!body.forceRefresh) {
+      const cached = await findCachedGeneration(supabase, user.id, inputHash, selected)
+      if (cached) return NextResponse.json({ generation: cached, fromCache: true })
+    }
+
     const generated = await generateTailoredResume({
+      userId: user.id,
       target_role: body.target_role,
       company_name: body.company_name ?? '',
       job_description: body.job_description,
       sources: selected,
     })
+
+    if (!generated) {
+      return NextResponse.json(
+        {
+          error:
+            'Resume generation is unavailable. Try again; your saved resumes have not changed.',
+        },
+        { status: 503 }
+      )
+    }
 
     const generation = await insertGeneration(supabase, user.id, {
       target_role: body.target_role,
@@ -54,19 +91,20 @@ export async function POST(request: Request) {
       job_description: body.job_description,
       resume_document: generated.resume_document,
       strategy: generated.strategy,
-      source_ids: selected.map((source) => source.id),
+      sources: selected,
+      evidenceAnchors: generated.evidenceAnchors,
+      inputHash,
     })
 
     return NextResponse.json({
       generation,
-      used_fallback: generated.used_fallback,
+      fromCache: false,
     })
   } catch (error) {
     console.error('[resume-builder/generate POST]', error)
     const missing = isMissingResumeBuilderTable(error)
-    const message = error instanceof Error ? error.message : 'Failed to generate resume'
     return NextResponse.json(
-      { error: missing ? RB_MIGRATION_HINT : message },
+      { error: missing ? RB_MIGRATION_HINT : 'Failed to generate resume' },
       { status: missing ? 409 : 500 }
     )
   }

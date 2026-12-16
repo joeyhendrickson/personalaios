@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
@@ -31,7 +31,14 @@ import {
   type DayKey,
 } from '@/lib/calendar/preferences'
 import { localWeekRange, type GoogleCalendarEvent } from '@/lib/calendar/google-events'
-import { nextOccurrence, toWallClockDateTime } from '@/lib/calendar/weekday'
+import {
+  firstOccurrenceFitsWindow,
+  intervalsOverlap,
+  MAX_CALENDAR_OCCURRENCES,
+  previewCalendarBlocks,
+  selectedCalendarBlocks,
+  type CalendarEventPlan,
+} from '@/lib/calendar/event-plan'
 
 type Recommendation = {
   id: string
@@ -45,6 +52,22 @@ type Recommendation = {
   window_id?: string | null
   selected?: boolean
   added?: boolean
+  addedPlan?: CalendarEventPlan
+}
+
+type PreviewBlock = { id: string; plan: CalendarEventPlan; operationId: string }
+
+function formatBlockTime(value: number | string, timeZone: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'shortOffset',
+  }).format(typeof value === 'string' ? new Date(value) : value)
 }
 
 type CalendarStatus = {
@@ -102,6 +125,10 @@ export default function LifestacksCalendarPage() {
   const [recsError, setRecsError] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [preview, setPreview] = useState<PreviewBlock[] | null>(null)
+  const operationIds = useRef(new Map<string, string>())
+  const addingRef = useRef(false)
+  const previewHeading = useRef<HTMLHeadingElement>(null)
   const [weekAnchor, setWeekAnchor] = useState(() => new Date())
   const [googleEvents, setGoogleEvents] = useState<GoogleCalendarEvent[]>([])
   const [eventsLoading, setEventsLoading] = useState(false)
@@ -165,6 +192,11 @@ export default function LifestacksCalendarPage() {
     void loadStatus()
     void loadPrefs()
   }, [loadStatus, loadPrefs])
+
+  const previewOpen = preview !== null
+  useEffect(() => {
+    if (previewOpen) previewHeading.current?.focus()
+  }, [previewOpen])
 
   useEffect(() => {
     if (status?.connected) {
@@ -304,22 +336,25 @@ export default function LifestacksCalendarPage() {
         setRecsMessage(data.error || 'Failed to generate recommendations.')
         return
       }
-      const list: Recommendation[] = (data.recommendations || []).map((r: Recommendation) => ({
-        ...r,
-        window_id:
-          r.window_id ??
-          assignWindowId(r.weekday, r.start_time, saved.windows) ??
-          saved.windows[0]?.id ??
-          null,
-        selected: false,
-        added: false,
-      }))
+      const list: Recommendation[] = (data.recommendations || []).map((r: Recommendation) => {
+        const window =
+          saved.windows.find((w) => w.id === r.window_id) ??
+          saved.windows.find((w) => w.id === assignWindowId(r.weekday, r.start_time, saved.windows))
+        return {
+          ...r,
+          ...(window ? snapRecToWindow(window, r) : {}),
+          window_id: window?.id ?? null,
+          selected: false,
+          added: false,
+        }
+      })
+      setEditingId(null)
       setRecs(list)
       if (list.length === 0) {
         setRecsMessage(data.message || 'No recommendations were generated.')
       } else {
         setRecsMessage(
-          `${list.length} recommendation${list.length === 1 ? '' : 's'} ready — Add to Calendar adds selected items, or every item if none are checked.`
+          `${list.length} recommendation${list.length === 1 ? '' : 's'} ready. Select blocks to preview before adding them.`
         )
       }
     } catch {
@@ -347,96 +382,108 @@ export default function LifestacksCalendarPage() {
     setRecs((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   }
 
-  const addRecsToCalendar = async (items: Recommendation[]) => {
-    if (items.length === 0) {
-      setRecsError('Generate recommendations first, then tap Add to Calendar.')
-      return
-    }
-    if (!status?.connected) {
-      setRecsError('Connect Google Calendar above, then try Add to Calendar again.')
-      return
-    }
-
-    const prepared = items.map((rec) => {
-      const window = prefs.windows.find((w) => w.id === rec.window_id) ?? prefs.windows[0]
-      if (!window) return rec
-      const snapped = snapRecToWindow(window, rec)
-      return {
-        ...rec,
-        window_id: window.id,
-        weekday: snapped.weekday,
-        start_time: snapped.start_time,
-      }
-    })
-
-    setRecs((prev) =>
-      prev.map((rec) => {
-        const next = prepared.find((item) => item.id === rec.id)
-        return next ? { ...rec, ...next } : rec
-      })
-    )
-
-    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'
-    setAdding(true)
+  const reviewSelected = () => {
     setRecsMessage('')
     setRecsError('')
-    let addedCount = 0
-    const failures: string[] = []
     try {
-      for (const rec of prepared) {
-        const start = nextOccurrence(rec.weekday, rec.start_time)
-        if (Number.isNaN(start.getTime())) {
-          failures.push(`${rec.title}: invalid date/time`)
-          continue
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      const blocks = previewCalendarBlocks(recs, timeZone, new Date())
+      if (!blocks.length) return
+      for (const { id, plan } of blocks) {
+        const rec = recs.find((item) => item.id === id)
+        const window = prefs.windows.find((w) => w.id === rec?.window_id)
+        if (!window || !firstOccurrenceFitsWindow(plan, window)) {
+          setRecsError(
+            `${plan.summary}: Edit this block so its first occurrence fits its assigned time window.`
+          )
+          return
         }
-        const minutes = Number(rec.duration_minutes) > 0 ? rec.duration_minutes : 30
-        const end = new Date(start.getTime() + minutes * 60_000)
-        const res = await fetch('/api/calendar/add-event', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            summary: rec.title,
-            description: rec.description,
-            startDateTime: toWallClockDateTime(start),
-            endDateTime: toWallClockDateTime(end),
-            timeZone,
-            recurrence: rec.recurrence,
-          }),
+      }
+      setPreview(
+        blocks.map((block) => {
+          const key = JSON.stringify(block)
+          const operationId = operationIds.current.get(key) ?? crypto.randomUUID()
+          operationIds.current.set(key, operationId)
+          return { ...block, operationId }
         })
-        if (res.ok) {
-          updateRec(rec.id, { added: true, selected: false })
-          addedCount++
-        } else {
-          const j = await res.json().catch(() => ({}))
-          failures.push(j.error || `Could not add "${rec.title}"`)
-          if (j.needsReauth) await loadStatus()
-        }
-      }
-      if (addedCount > 0 && failures.length === 0) {
-        setRecsMessage(`${addedCount} item${addedCount === 1 ? '' : 's'} added to Google Calendar.`)
-        void loadEvents(weekAnchor)
-      } else if (addedCount > 0) {
-        setRecsError(
-          `${addedCount} added. ${failures.length} failed: ${failures.slice(0, 2).join(' ')}`
-        )
-        void loadEvents(weekAnchor)
-      } else if (failures.length > 0) {
-        setRecsError(failures[0])
-      }
-    } catch (error) {
-      setRecsError(
-        error instanceof Error ? error.message : 'Could not add items to Google Calendar.'
       )
-    } finally {
-      setAdding(false)
+    } catch (error) {
+      setRecsError(error instanceof Error ? error.message : 'Could not prepare your preview.')
     }
   }
 
-  const addSelected = async () => {
-    const selected = recs.filter((r) => r.selected && !r.added)
-    const pending = recs.filter((r) => !r.added)
-    await addRecsToCalendar(selected.length > 0 ? selected : pending)
+  const previewOverlap = preview?.some((block, index) =>
+    preview
+      .slice(0, index)
+      .some((other) =>
+        block.plan.occurrences.some((occurrence) =>
+          other.plan.occurrences.some((interval) => intervalsOverlap(occurrence, interval))
+        )
+      )
+  )
+
+  const confirmPreview = async () => {
+    if (!preview?.length || !status?.connected || previewOverlap || addingRef.current) return
+    addingRef.current = true
+    setAdding(true)
+    setRecsMessage('')
+    setRecsError('')
+    const confirmed = new Set<string>()
+    const failures: string[] = []
+    try {
+      for (const { id, plan, operationId } of preview) {
+        try {
+          const res = await fetch('/api/calendar/add-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              summary: plan.summary,
+              description: plan.description,
+              startDateTime: plan.startDateTime,
+              endDateTime: plan.endDateTime,
+              timeZone: plan.timeZone,
+              recurrence: plan.recurrence,
+              recurrenceCount: plan.recurrenceCount,
+              operationId,
+            }),
+          })
+          const result = await res.json().catch(() => ({}))
+          if (res.ok && result.ok) {
+            updateRec(id, { added: true, selected: false, addedPlan: plan })
+            confirmed.add(id)
+          } else {
+            const when =
+              typeof result.conflict?.startDateTime === 'string'
+                ? ` (${formatBlockTime(result.conflict.startDateTime, plan.timeZone)})`
+                : ''
+            failures.push(
+              `${plan.summary}: ${result.error || 'Could not confirm this block. Retry this preview.'}${when}`
+            )
+            if (result.needsReauth) {
+              setEventsNeedReconnect(true)
+              void loadStatus()
+              break
+            }
+          }
+        } catch {
+          failures.push(
+            `${plan.summary}: Could not confirm this block. Retry this preview to check whether it was added.`
+          )
+        }
+      }
+    } finally {
+      const remaining = preview.filter(({ id }) => !confirmed.has(id))
+      setPreview(remaining.length ? remaining : null)
+      if (confirmed.size) {
+        setRecsMessage(
+          `${confirmed.size} block${confirmed.size === 1 ? '' : 's'} confirmed on Google Calendar.`
+        )
+        void loadEvents(weekAnchor)
+      }
+      if (failures.length) setRecsError(failures.join(' '))
+      addingRef.current = false
+      setAdding(false)
+    }
   }
 
   const addedRecs = recs.filter((r) => r.added)
@@ -466,15 +513,30 @@ export default function LifestacksCalendarPage() {
           )}
         </div>
         <p className="text-xs text-gray-600 mt-0.5">
-          {DAYS.find((d) => d.key === rec.weekday)?.label} · {rec.start_time} ·{' '}
-          {rec.duration_minutes} min
+          {rec.addedPlan
+            ? `${formatBlockTime(rec.addedPlan.startDateTime, rec.addedPlan.timeZone)} · ${rec.addedPlan.timeZone} · ${rec.addedPlan.recurrenceCount} occurrence(s)`
+            : `${DAYS.find((d) => d.key === rec.weekday)?.label} · ${rec.start_time} · ${rec.duration_minutes} min`}
         </p>
       </div>
     </li>
   )
 
-  const selectedCount = recs.filter((r) => r.selected && !r.added).length
+  const selectedCount = selectedCalendarBlocks(recs).length
   const pendingCount = recs.filter((r) => !r.added).length
+  const recommendationFeedback = (
+    <>
+      {recsMessage && (
+        <p className="mb-3 text-sm text-gray-600" role="status">
+          {recsMessage}
+        </p>
+      )}
+      {recsError && (
+        <p className="mb-3 text-sm font-medium text-red-700" role="alert">
+          {recsError}
+        </p>
+      )}
+    </>
+  )
 
   return (
     <AppShell active="calendar">
@@ -559,6 +621,7 @@ export default function LifestacksCalendarPage() {
                   )}
                   <button
                     onClick={handleDisconnect}
+                    disabled={adding}
                     className="text-sm text-gray-500 hover:text-red-600 ml-auto"
                   >
                     Disconnect
@@ -567,13 +630,12 @@ export default function LifestacksCalendarPage() {
                 {(eventsNeedReconnect || status.can_read_events === false) && (
                   <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-3">
                     <p className="text-sm text-amber-950">
-                      Google can receive events from LifeStacks, but this connection cannot read
-                      your week. Reconnect and allow calendar access to see what is already on your
-                      calendar.
+                      Reconnect and allow calendar access to see your events and check for conflicts
+                      before adding blocks.
                     </p>
                     <Button
                       onClick={handleConnect}
-                      disabled={connecting}
+                      disabled={connecting || adding}
                       className="mt-3 bg-blue-600 hover:bg-blue-700 text-white"
                     >
                       {connecting ? (
@@ -581,7 +643,7 @@ export default function LifestacksCalendarPage() {
                       ) : (
                         <LinkIcon className="h-4 w-4 mr-2" />
                       )}
-                      Reconnect to show my week
+                      Reconnect Google Calendar
                     </Button>
                   </div>
                 )}
@@ -654,7 +716,7 @@ export default function LifestacksCalendarPage() {
               loading={eventsLoading}
               error={eventsError}
               needsReconnect={eventsNeedReconnect || status.can_read_events === false}
-              reconnecting={connecting}
+              reconnecting={connecting || adding}
               onReconnect={handleConnect}
               onPrevWeek={() =>
                 setWeekAnchor((current) => {
@@ -676,7 +738,10 @@ export default function LifestacksCalendarPage() {
           )}
 
           {/* Scheduling window */}
-          <div className="bg-white rounded-lg border border-gray-200 p-6">
+          <fieldset
+            disabled={preview !== null}
+            className="min-w-0 bg-white rounded-lg border border-gray-200 p-6"
+          >
             <h2 className="text-lg font-semibold text-gray-900 mb-1">
               When can Lifestacks schedule items?
             </h2>
@@ -825,15 +890,18 @@ export default function LifestacksCalendarPage() {
                 </p>
               )}
             </div>
-          </div>
+          </fieldset>
 
           {/* Recommendations */}
-          <div className="bg-white rounded-lg border border-gray-200 p-6">
+          <fieldset
+            disabled={preview !== null}
+            className="min-w-0 bg-white rounded-lg border border-gray-200 p-6"
+          >
             <div className="mb-4">
               <h2 className="text-lg font-semibold text-gray-900 mb-3">Schedule Items</h2>
               <p className="text-sm text-gray-600 mb-3">
                 Save your windows, generate recommendations, select items, assign each to a window,
-                then add to Google Calendar.
+                then review the exact dates before adding to Google Calendar.
               </p>
               <Button
                 onClick={() => void generate()}
@@ -849,12 +917,7 @@ export default function LifestacksCalendarPage() {
               </Button>
             </div>
 
-            {recsError && (
-              <p className="text-sm font-medium text-red-700 mb-3" role="alert">
-                {recsError}
-              </p>
-            )}
-            {recsMessage && <p className="text-sm text-gray-600 mb-3">{recsMessage}</p>}
+            {!preview && recommendationFeedback}
 
             {recs.length > 0 && (
               <div className="space-y-3">
@@ -873,6 +936,7 @@ export default function LifestacksCalendarPage() {
                       <div className="flex items-start gap-3">
                         <input
                           type="checkbox"
+                          aria-label={`Select ${rec.title}`}
                           checked={!!rec.selected}
                           disabled={rec.added}
                           onChange={(e) => updateRec(rec.id, { selected: e.target.checked })}
@@ -948,8 +1012,12 @@ export default function LifestacksCalendarPage() {
                                   className="border border-gray-300 rounded px-2 py-1 text-sm"
                                 >
                                   <option value="none">One-time</option>
-                                  <option value="daily">Daily</option>
-                                  <option value="weekly">Weekly</option>
+                                  <option value="daily">
+                                    Daily ({MAX_CALENDAR_OCCURRENCES} times)
+                                  </option>
+                                  <option value="weekly">
+                                    Weekly ({MAX_CALENDAR_OCCURRENCES} times)
+                                  </option>
                                 </select>
                               </div>
                               <button
@@ -1004,25 +1072,14 @@ export default function LifestacksCalendarPage() {
                               <Check className="h-4 w-4" /> Added
                             </span>
                           ) : (
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setEditingId(editingId === rec.id ? null : rec.id)}
-                                className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
-                                title="Edit"
-                              >
-                                <Edit3 className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void addRecsToCalendar([rec])}
-                                disabled={adding || !status?.connected}
-                                className="p-1.5 text-green-700 hover:bg-green-50 rounded disabled:opacity-40"
-                                title="Add to Calendar"
-                              >
-                                <Calendar className="h-4 w-4" />
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(editingId === rec.id ? null : rec.id)}
+                              className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
+                              aria-label={`Edit ${rec.title}`}
+                            >
+                              <Edit3 className="h-4 w-4" />
+                            </button>
                           )}
                         </div>
                       </div>
@@ -1031,23 +1088,17 @@ export default function LifestacksCalendarPage() {
                 })}
 
                 <div className="flex items-center justify-between pt-2">
-                  <p className="text-sm text-gray-600">
-                    {selectedCount > 0
-                      ? `${selectedCount} selected`
-                      : `${pendingCount} ready to add`}
-                  </p>
+                  <p className="text-sm text-gray-600">{selectedCount} selected</p>
                   <Button
                     type="button"
-                    onClick={() => void addSelected()}
-                    disabled={adding || pendingCount === 0 || !status?.connected}
+                    onClick={reviewSelected}
+                    disabled={
+                      selectedCount === 0 || !status?.connected || generating || savingPrefs
+                    }
                     className="bg-green-600 hover:bg-green-700 text-white"
                   >
-                    {adding ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Calendar className="h-4 w-4 mr-2" />
-                    )}
-                    Add to Calendar
+                    <Calendar className="h-4 w-4 mr-2" />
+                    Preview selected blocks
                   </Button>
                 </div>
                 {!status?.connected && (
@@ -1057,13 +1108,94 @@ export default function LifestacksCalendarPage() {
                 )}
                 {status?.connected && selectedCount === 0 && pendingCount > 0 && (
                   <p className="text-xs text-gray-500">
-                    No boxes checked — Add to Calendar will add every item that is not already
-                    added.
+                    Select at least one block to preview. Unchecked blocks will not be added.
                   </p>
                 )}
               </div>
             )}
-          </div>
+          </fieldset>
+
+          {preview && (
+            <section
+              className="mt-4 space-y-3 rounded-lg border border-blue-200 bg-blue-50 p-4"
+              aria-labelledby="calendar-preview-heading"
+            >
+              <h3
+                id="calendar-preview-heading"
+                ref={previewHeading}
+                tabIndex={-1}
+                className="font-semibold text-gray-900"
+              >
+                Review {preview.length} selected block{preview.length === 1 ? '' : 's'}
+              </h3>
+              <p className="text-sm text-gray-700">
+                Times use your device time zone. Before each block is added, all of its occurrences
+                are checked against busy times on your primary Google Calendar
+                {status?.connected_email ? ` (${status.connected_email})` : ''}.
+              </p>
+              <ul className="space-y-2">
+                {preview.map(({ id, plan }) => (
+                  <li
+                    key={id}
+                    className="rounded-md border border-blue-100 bg-white p-3 text-sm text-gray-800"
+                  >
+                    <p className="font-medium">{plan.summary}</p>
+                    {plan.description && <p>{plan.description}</p>}
+                    <p>
+                      {formatBlockTime(plan.startDateTime, plan.timeZone)} –{' '}
+                      {formatBlockTime(plan.endDateTime, plan.timeZone)}
+                    </p>
+                    <p>
+                      {plan.timeZone} ·{' '}
+                      {plan.recurrence === 'none'
+                        ? 'One-time'
+                        : `${plan.recurrence === 'daily' ? 'Daily' : 'Weekly'} · ${plan.recurrenceCount} occurrences total`}
+                    </p>
+                    {plan.recurrence !== 'none' && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer">See remaining dates</summary>
+                        <ol className="ml-4 list-decimal" start={2}>
+                          {plan.occurrences.slice(1).map(({ start, end }) => (
+                            <li key={start}>
+                              {formatBlockTime(start, plan.timeZone)} –{' '}
+                              {formatBlockTime(end, plan.timeZone)}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {previewOverlap && (
+                <p className="text-sm text-red-700" role="alert">
+                  Selected blocks overlap. Go back to edit them or change your selection.
+                </p>
+              )}
+              {recommendationFeedback}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={adding}
+                  onClick={() => setPreview(null)}
+                >
+                  Back to selection
+                </Button>
+                <Button
+                  type="button"
+                  disabled={adding || previewOverlap || !status?.connected}
+                  onClick={() => void confirmPreview()}
+                >
+                  {adding
+                    ? 'Checking and adding…'
+                    : recsError
+                      ? `Retry ${preview.length} unconfirmed`
+                      : `Add ${preview.length} to Google Calendar`}
+                </Button>
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </AppShell>

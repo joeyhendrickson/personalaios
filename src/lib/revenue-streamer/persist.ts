@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { z } from 'zod'
+import { ZodError } from 'zod'
+import { NextResponse } from 'next/server'
 import type {
   RsDetailedPlan,
   RsRoadmap,
@@ -9,11 +10,11 @@ import type {
   RsStream,
   RsStreamActionPlan,
   RsValueSummary,
+  RsExercisePayload,
 } from './types'
-import type { streamInputSchema } from './validate'
 
 export const RS_MIGRATION_HINT =
-  'Revenue Streamer tables are not in the database yet. Run supabase/migrations/107_revenue_streamer.sql.'
+  'Revenue Streamer database setup is incomplete. Apply migrations 107_revenue_streamer.sql and 20261216002001_revenue_streamer_consistency.sql.'
 
 export function isMissingRsTable(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
@@ -21,11 +22,42 @@ export function isMissingRsTable(error: unknown): boolean {
   return (
     /relation ["']?revenue_streamer_/i.test(message) ||
     /Could not find the table ['"]public\.revenue_streamer_/i.test(message) ||
-    /schema cache.*revenue_streamer_/i.test(message)
+    /column .*revenue_streamer_sessions\.revision does not exist/i.test(message) ||
+    /schema cache.*revenue_streamer_|(save|commit)_revenue_streamer_exercise.*schema cache/i.test(
+      message
+    )
   )
 }
 
-type StreamInput = z.infer<typeof streamInputSchema>
+export class RsRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message)
+  }
+}
+
+export function rsErrorResponse(error: unknown, fallback: string) {
+  if (error instanceof RsRequestError) {
+    return NextResponse.json({ error: error.message }, { status: error.status })
+  }
+  if (error instanceof ZodError || error instanceof SyntaxError) {
+    return NextResponse.json({ error: 'Invalid Revenue Streamer request' }, { status: 400 })
+  }
+  const missing = isMissingRsTable(error)
+  if (!missing) console.error(fallback, error)
+  return NextResponse.json(
+    { error: missing ? RS_MIGRATION_HINT : fallback },
+    { status: missing ? 409 : 500 }
+  )
+}
+
+export function checkRevision(session: RsSession, expected?: number) {
+  if (expected !== undefined && session.revision !== expected) {
+    throw new RsRequestError('This session changed. Reload it and try again.', 409)
+  }
+}
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : ''
@@ -47,6 +79,7 @@ function asNullableNumber(value: unknown): number | null {
 export function mapSession(row: Record<string, unknown>): RsSession {
   return {
     id: asString(row.id),
+    revision: asNumber(row.revision),
     user_id: asString(row.user_id),
     status: (asString(row.status) || 'write') as RsStep,
     stream_text: asString(row.stream_text),
@@ -112,22 +145,21 @@ export async function loadExercise(
 ): Promise<{ session: RsSession; streams: RsStream[] } | null> {
   const { data: sessionRow, error } = await supabase
     .from('revenue_streamer_sessions')
-    .select('*')
+    .select(
+      '*, revision_guard:revision, streams:revenue_streamer_streams!revenue_streamer_streams_session_id_fkey(*)'
+    )
     .eq('user_id', userId)
     .eq('id', sessionId)
+    .eq('streams.user_id', userId)
+    .order('sort_order', { referencedTable: 'streams', ascending: true })
+    .order('id', { referencedTable: 'streams', ascending: true })
     .maybeSingle()
-  if (error || !sessionRow) return null
-
-  const { data: streamRows } = await supabase
-    .from('revenue_streamer_streams')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('session_id', sessionId)
-    .order('sort_order', { ascending: true })
+  if (error) throw new Error(error.message)
+  if (!sessionRow) return null
 
   return {
     session: mapSession(sessionRow as Record<string, unknown>),
-    streams: (streamRows ?? []).map((r) => mapStream(r as Record<string, unknown>)),
+    streams: sessionRow.streams.map(mapStream),
   }
 }
 
@@ -208,108 +240,45 @@ export async function loadSessionList(
   })
 }
 
-export async function replaceStreams(
-  supabase: SupabaseClient,
-  userId: string,
-  sessionId: string,
-  streams: StreamInput[]
-): Promise<RsStream[]> {
-  const { error: delError } = await supabase
-    .from('revenue_streamer_streams')
-    .delete()
-    .eq('user_id', userId)
-    .eq('session_id', sessionId)
-  if (delError) throw new Error(delError.message)
+export type RsSessionFields = Partial<
+  Pick<
+    RsSession,
+    | 'status'
+    | 'stream_text'
+    | 'goal_revenue_usd'
+    | 'goal_months'
+    | 'recommended_stream_id'
+    | 'roadmap'
+    | 'detailed_plan'
+    | 'context_snapshot'
+    | 'completed_at'
+    | 'minutes_spent'
+  >
+>
 
-  if (streams.length === 0) return []
-
-  const payload = streams.map((s, index) => ({
-    id: s.id,
-    session_id: sessionId,
-    user_id: userId,
-    title: s.title.slice(0, 400),
-    description: s.description.slice(0, 3000),
-    kind: s.kind,
-    source: s.source,
-    parent_stream_id: s.parent_stream_id ?? null,
-    difficulty: s.difficulty,
-    probability: s.probability,
-    value_score: s.value_score,
-    estimated_months: s.estimated_months ?? null,
-    estimated_monthly_revenue_usd: s.estimated_monthly_revenue_usd ?? null,
-    rationale: s.rationale.slice(0, 2000),
-    selected: s.selected ?? true,
-    included_in_plan: s.included_in_plan ?? true,
-    sort_order: s.sort_order ?? index,
-    gantt_start_week: s.gantt_start_week ?? null,
-    gantt_duration_weeks: s.gantt_duration_weeks ?? null,
-  }))
-
-  const { data, error } = await supabase
-    .from('revenue_streamer_streams')
-    .insert(payload)
-    .select('*')
-  if (error) throw new Error(error.message)
-  return (data ?? []).map((r) => mapStream(r as Record<string, unknown>))
-}
-
-export async function updateSessionFields(
-  supabase: SupabaseClient,
-  userId: string,
-  sessionId: string,
-  fields: Partial<{
-    status: RsStep
-    stream_text: string
-    goal_revenue_usd: number | null
-    goal_months: number | null
-    recommended_stream_id: string | null
-    roadmap: RsRoadmap | null
-    detailed_plan: RsDetailedPlan | null
-    plan_committed_at: string | null
-    conclusion: string | null
-    value_summary: RsValueSummary | null
-    context_snapshot: Record<string, unknown> | null
-    completed_at: string | null
-    minutes_spent: number | null
-  }>
-): Promise<RsSession> {
-  const { data, error } = await supabase
-    .from('revenue_streamer_sessions')
-    .update(fields)
-    .eq('id', sessionId)
-    .eq('user_id', userId)
-    .select('*')
-    .single()
-  if (error || !data) throw new Error(error?.message || 'Failed to update session')
-  return mapSession(data as Record<string, unknown>)
-}
-
-export async function updateStreamActionPlan(
-  supabase: SupabaseClient,
-  userId: string,
-  streamId: string,
-  plan: RsStreamActionPlan
-): Promise<void> {
-  const { error } = await supabase
-    .from('revenue_streamer_streams')
-    .update({ action_plan: plan })
-    .eq('id', streamId)
-    .eq('user_id', userId)
-  if (error) throw new Error(error.message)
-}
-
-export async function patchStreams(
-  supabase: SupabaseClient,
-  userId: string,
-  streams: Partial<RsStream> & { id: string }[]
-): Promise<void> {
-  for (const stream of streams) {
-    const { id, ...rest } = stream
-    const { error } = await supabase
-      .from('revenue_streamer_streams')
-      .update(rest)
-      .eq('id', id)
-      .eq('user_id', userId)
-    if (error) throw new Error(error.message)
+export function throwRsWriteError(error: { code?: string; message: string }) {
+  if (error.code === 'PT404' || error.code === 'PT409' || error.code === 'PT400') {
+    throw new RsRequestError(error.message, Number(error.code.slice(2)))
   }
+  throw new Error(error.message)
+}
+
+export async function saveExercise(
+  supabase: SupabaseClient,
+  session: RsSession,
+  fields: RsSessionFields,
+  streams: Array<Partial<RsStream> & { id: string }> = [],
+  remove: string[] = [],
+  archive = false
+): Promise<RsExercisePayload> {
+  const { data, error } = await supabase.rpc('save_revenue_streamer_exercise', {
+    p_session_id: session.id,
+    p_revision: session.revision,
+    p_fields: fields,
+    p_streams: streams,
+    p_remove: remove,
+    p_archive: archive,
+  })
+  if (error) throwRsWriteError(error)
+  return { session: mapSession(data.session), streams: data.streams.map(mapStream) }
 }

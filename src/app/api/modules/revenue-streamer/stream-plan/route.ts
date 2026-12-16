@@ -2,11 +2,10 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { collectRevenueStreamerContext } from '@/lib/revenue-streamer/context'
 import {
-  isMissingRsTable,
+  checkRevision,
   loadExercise,
-  RS_MIGRATION_HINT,
-  updateSessionFields,
-  updateStreamActionPlan,
+  rsErrorResponse,
+  saveExercise,
 } from '@/lib/revenue-streamer/persist'
 import { generateStreamActionPlan } from '@/lib/revenue-streamer/stream-plan'
 import { streamPlanSchema } from '@/lib/revenue-streamer/validate'
@@ -15,6 +14,7 @@ import {
   readCachedStreamPlan,
   writeCachedStreamPlan,
 } from '@/lib/revenue-streamer/rs-session-cache'
+import { reconcilePlanningState } from '@/lib/revenue-streamer/planning-state'
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -33,6 +33,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Session not found' }, { status: 404 })
     }
 
+    checkRevision(exercise.session, body.expectedRevision)
     const stream = exercise.streams.find((s) => s.id === body.streamId)
     if (!stream) {
       return NextResponse.json({ error: 'Stream not found' }, { status: 404 })
@@ -41,36 +42,42 @@ export async function POST(request: Request) {
     const inputHash = hashStreamPlanInput(stream, exercise.session.stream_text)
     const snapshot = exercise.session.context_snapshot ?? null
 
-    if (body.forceRefresh !== true) {
-      const cached = readCachedStreamPlan(snapshot, body.streamId, inputHash)
-      if (cached) {
-        return NextResponse.json({
-          streamId: body.streamId,
-          actionPlan: cached,
-          fromCache: true,
-        })
-      }
+    const cached = body.forceRefresh
+      ? null
+      : readCachedStreamPlan(snapshot, body.streamId, inputHash)
+    if (cached && stream.action_plan) {
+      return NextResponse.json({
+        ...exercise,
+        streamId: body.streamId,
+        actionPlan: cached,
+        fromCache: true,
+      })
     }
-
-    const ctx = await collectRevenueStreamerContext(supabase, user.id)
-    const plan = await generateStreamActionPlan(stream, exercise.session.stream_text, ctx, {
-      userId: user.id,
-      route: '/api/modules/revenue-streamer/stream-plan',
-    })
-    await updateStreamActionPlan(supabase, user.id, body.streamId, plan)
-
+    const plan =
+      cached ??
+      (await generateStreamActionPlan(
+        stream,
+        exercise.session.stream_text,
+        await collectRevenueStreamerContext(supabase, user.id),
+        { userId: user.id, route: '/api/modules/revenue-streamer/stream-plan' }
+      ))
     const nextSnapshot = writeCachedStreamPlan(snapshot, body.streamId, inputHash, plan)
-    await updateSessionFields(supabase, user.id, body.sessionId, {
-      context_snapshot: nextSnapshot,
-    })
-
-    return NextResponse.json({ streamId: body.streamId, actionPlan: plan, fromCache: false })
-  } catch (error) {
-    console.error('Revenue Streamer stream-plan:', error)
-    const missing = isMissingRsTable(error)
-    return NextResponse.json(
-      { error: missing ? RS_MIGRATION_HINT : 'Failed to generate plan' },
-      { status: missing ? 409 : 500 }
+    const mutation = reconcilePlanningState(exercise, { context_snapshot: nextSnapshot }, [
+      { id: body.streamId, action_plan: plan },
+    ])
+    const updated = await saveExercise(
+      supabase,
+      exercise.session,
+      mutation.fields,
+      mutation.updates
     )
+    return NextResponse.json({
+      ...updated,
+      streamId: body.streamId,
+      actionPlan: plan,
+      fromCache: !!cached,
+    })
+  } catch (error) {
+    return rsErrorResponse(error, 'Failed to generate plan')
   }
 }

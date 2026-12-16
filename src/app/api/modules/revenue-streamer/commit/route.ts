@@ -1,13 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { commitRevenuePlanToDashboard } from '@/lib/revenue-streamer/commit'
-import {
-  isMissingRsTable,
-  loadExercise,
-  RS_MIGRATION_HINT,
-  updateSessionFields,
-} from '@/lib/revenue-streamer/persist'
+import { checkRevision, loadExercise, rsErrorResponse } from '@/lib/revenue-streamer/persist'
 import { commitSchema } from '@/lib/revenue-streamer/validate'
+import { currentDetailedPlan } from '@/lib/revenue-streamer/planning-state'
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -22,43 +18,32 @@ export async function POST(request: Request) {
   try {
     const body = commitSchema.parse(await request.json())
     const exercise = await loadExercise(supabase, user.id, body.sessionId)
-    if (!exercise?.session.detailed_plan) {
-      return NextResponse.json({ error: 'Generate a detailed plan first' }, { status: 400 })
+    if (!exercise) return NextResponse.json({ error: 'Session not found' }, { status: 404 })
+    if (exercise.session.plan_committed_at) {
+      return NextResponse.json({
+        ...exercise,
+        valueSummary: exercise.session.value_summary,
+        goalsCreated: 0,
+        projectsCreated: 0,
+        tasksCreated: 0,
+        alreadyCommitted: true,
+      })
+    }
+    checkRevision(exercise.session, body.expectedRevision)
+    if (!currentDetailedPlan(exercise)) {
+      return NextResponse.json(
+        { error: 'Generate a current detailed plan first.' },
+        { status: 409 }
+      )
     }
 
     const result = await commitRevenuePlanToDashboard(
       supabase,
-      user.id,
       exercise.session,
-      exercise.streams,
-      exercise.session.detailed_plan,
-      { createRevenueGoal: body.createRevenueGoal ?? true }
+      body.createRevenueGoal ?? true
     )
-
-    const valueSummary = {
-      streams_count: exercise.streams.length,
-      selected_count: exercise.streams.filter((s) => s.included_in_plan).length,
-      goals_created: result.goalsCreated,
-      projects_created: result.projectsCreated,
-      tasks_created: result.tasksCreated,
-      minutes_spent: exercise.session.minutes_spent ?? 0,
-    }
-
-    const session = await updateSessionFields(supabase, user.id, body.sessionId, {
-      plan_committed_at: new Date().toISOString(),
-      status: 'complete',
-      completed_at: new Date().toISOString(),
-      value_summary: valueSummary,
-      conclusion: `Added ${result.projectsCreated} project(s), ${result.tasksCreated} task(s), and ${result.goalsCreated} goal(s) to your dashboard.`,
-    })
-
-    return NextResponse.json({ session, ...result, valueSummary })
+    return NextResponse.json(result)
   } catch (error) {
-    console.error('Revenue Streamer commit:', error)
-    const missing = isMissingRsTable(error)
-    return NextResponse.json(
-      { error: missing ? RS_MIGRATION_HINT : 'Failed to commit plan' },
-      { status: missing ? 409 : 500 }
-    )
+    return rsErrorResponse(error, 'Failed to commit plan')
   }
 }

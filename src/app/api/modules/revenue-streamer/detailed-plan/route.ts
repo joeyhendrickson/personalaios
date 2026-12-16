@@ -3,17 +3,17 @@ import { createClient } from '@/lib/supabase/server'
 import { collectRevenueStreamerContext } from '@/lib/revenue-streamer/context'
 import { generateDetailedPlan } from '@/lib/revenue-streamer/detailed-plan'
 import {
-  isMissingRsTable,
+  checkRevision,
   loadExercise,
-  RS_MIGRATION_HINT,
-  updateSessionFields,
+  rsErrorResponse,
+  saveExercise,
 } from '@/lib/revenue-streamer/persist'
 import { detailedPlanSchema } from '@/lib/revenue-streamer/validate'
 import {
-  hashDetailedPlanInput,
   readCachedDetailedPlan,
   writeCachedDetailedPlan,
 } from '@/lib/revenue-streamer/rs-session-cache'
+import { detailedPlanInput, matchesStreamIds } from '@/lib/revenue-streamer/planning-state'
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -32,24 +32,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Session not found' }, { status: 404 })
     }
 
-    let streams = exercise.streams
-    const streamIds =
-      body.streamIds?.length && body.streamIds.length > 0
-        ? body.streamIds
-        : streams.filter((s) => s.included_in_plan).map((s) => s.id)
-
-    if (body.streamIds?.length) {
-      streams = streams.filter((s) => body.streamIds!.includes(s.id))
-    } else {
-      streams = streams.filter((s) => s.included_in_plan)
+    checkRevision(exercise.session, body.expectedRevision)
+    const streams = exercise.streams.filter((s) => s.included_in_plan)
+    if (!streams.length || !matchesStreamIds(body.streamIds, streams)) {
+      return NextResponse.json(
+        { error: 'Include at least one current stream in the plan.' },
+        { status: 400 }
+      )
     }
 
-    const inputHash = hashDetailedPlanInput(
-      body.sessionId,
-      streamIds,
-      exercise.session.roadmap,
-      streams
-    )
+    const inputHash = detailedPlanInput(exercise.session, exercise.streams)
     const snapshot = exercise.session.context_snapshot ?? null
 
     let fromCache = false
@@ -59,27 +51,24 @@ export async function POST(request: Request) {
       fromCache = true
     } else {
       const ctx = await collectRevenueStreamerContext(supabase, user.id)
-      plan = await generateDetailedPlan(exercise.session, streams, ctx, exercise.session.roadmap, {
+      const roadmap = exercise.session.roadmap?.scenario ? exercise.session.roadmap : null
+      plan = await generateDetailedPlan(exercise.session, streams, ctx, roadmap, {
         userId: user.id,
         route: '/api/modules/revenue-streamer/detailed-plan',
       })
     }
 
+    plan = { ...plan, input_hash: inputHash }
     const nextSnapshot = writeCachedDetailedPlan(snapshot, inputHash, plan)
 
-    await updateSessionFields(supabase, user.id, body.sessionId, {
+    const updated = await saveExercise(supabase, exercise.session, {
       detailed_plan: plan,
       status: 'plan',
       context_snapshot: nextSnapshot,
     })
 
-    return NextResponse.json({ plan, sessionId: body.sessionId, fromCache })
+    return NextResponse.json({ ...updated, plan, sessionId: body.sessionId, fromCache })
   } catch (error) {
-    console.error('Revenue Streamer detailed-plan:', error)
-    const missing = isMissingRsTable(error)
-    return NextResponse.json(
-      { error: missing ? RS_MIGRATION_HINT : 'Failed to generate detailed plan' },
-      { status: missing ? 409 : 500 }
-    )
+    return rsErrorResponse(error, 'Failed to generate detailed plan')
   }
 }

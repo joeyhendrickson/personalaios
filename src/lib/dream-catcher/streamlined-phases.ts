@@ -163,6 +163,14 @@ export function normalizeDreamCatcherPhase(phase: string): StreamlinedPhase | st
   return legacyToStreamlined[phase] ?? phase
 }
 
+export function restoreDreamCatcherPhase(phase: unknown, hasGoals: boolean): StreamlinedPhase {
+  const normalized = typeof phase === 'string' ? normalizeDreamCatcherPhase(phase) : null
+  return (
+    STREAMLINED_PHASES.find((candidate) => candidate === normalized) ??
+    (hasGoals ? 'confirm' : 'intake')
+  )
+}
+
 export function getIntakeQuestionTheme(
   index: number,
   path: DreamCatcherPath = 'discovery'
@@ -384,7 +392,7 @@ Write a person_summary of this human from their stories:
 
 Also set life_plan_summary to that same narrative (2 short paragraphs). Do not write an essay.
 
-Set person_summary and life_plan_summary in assessment_data. Ask if this Life Plan is complete. Stay on next_phase "summary" until they confirm. Then they will lock it in.
+Set person_summary and life_plan_summary in assessment_data. Ask if this draft Life Plan is complete. Stay on next_phase "summary" until they are ready to review it. This does not add anything to their dashboard.
 `
   }
 
@@ -393,7 +401,7 @@ Set person_summary and life_plan_summary in assessment_data. Ask if this Life Pl
 You are in the CONFIRM phase. Do NOT ask new questions.
 
 Name who they are, their vision, and their goals in one tight recap. Then tell them:
-Taking "Take The Next Step" stores this summary in Dream Catcher and is how they enter LifeStacks — that is when they arrive at their dashboard.
+Choose "Review plan" to see what would be added. Nothing is added unless they separately choose "Add to dashboard" from the preview.
 
 What will be created:
 ${formatPlanLimitsForPrompt()}

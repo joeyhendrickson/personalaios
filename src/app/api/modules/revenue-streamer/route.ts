@@ -2,15 +2,18 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { collectRevenueStreamerContext } from '@/lib/revenue-streamer/context'
 import {
+  checkRevision,
   createSession,
-  isMissingRsTable,
   loadExercise,
   loadLatestSession,
   loadSessionList,
-  replaceStreams,
-  RS_MIGRATION_HINT,
-  updateSessionFields,
+  rsErrorResponse,
+  RsRequestError,
+  saveExercise,
+  type RsSessionFields,
 } from '@/lib/revenue-streamer/persist'
+import { reconcilePlanningState } from '@/lib/revenue-streamer/planning-state'
+import { recordStreamOverrides } from '@/lib/revenue-streamer/reconcile'
 import { scheduleRevenueStreamerRagSync } from '@/lib/revenue-streamer/schedule-rag-sync'
 import { saveSessionSchema } from '@/lib/revenue-streamer/validate'
 
@@ -28,6 +31,9 @@ export async function GET(request: Request) {
 
   try {
     const requestedId = new URL(request.url).searchParams.get('sessionId')
+    if (requestedId && !UUID_RE.test(requestedId)) {
+      return NextResponse.json({ error: 'Invalid sessionId' }, { status: 400 })
+    }
     const sessionId = requestedId && UUID_RE.test(requestedId) ? requestedId : null
     const [requested, latest, history, lifeContext] = await Promise.all([
       sessionId ? loadExercise(supabase, user.id, sessionId) : Promise.resolve(null),
@@ -48,12 +54,7 @@ export async function GET(request: Request) {
       lifeContext,
     })
   } catch (error) {
-    console.error('Revenue Streamer GET:', error)
-    const missing = isMissingRsTable(error)
-    return NextResponse.json(
-      { error: missing ? RS_MIGRATION_HINT : 'Failed to load session' },
-      { status: missing ? 409 : 500 }
-    )
+    return rsErrorResponse(error, 'Failed to load session')
   }
 }
 
@@ -69,148 +70,95 @@ export async function POST(request: Request) {
 
   try {
     const body = saveSessionSchema.parse(await request.json())
-
-    if (body.reopenSession) {
-      if (!body.sessionId) {
-        return NextResponse.json({ error: 'sessionId required to reopen' }, { status: 400 })
-      }
-      const sessionId = body.sessionId
-      await updateSessionFields(supabase, user.id, sessionId, { completed_at: null })
-      const exercise = await loadExercise(supabase, user.id, sessionId)
-      if (!exercise) {
-        return NextResponse.json({ error: 'Session not found' }, { status: 404 })
-      }
-      const [history, lifeContext] = await Promise.all([
-        loadSessionList(supabase, user.id),
-        collectRevenueStreamerContext(supabase, user.id),
-      ])
-      return NextResponse.json({
-        session: exercise.session,
-        streams: exercise.streams,
-        history,
-        lifeContext,
-      })
+    const updates = body.streams ?? []
+    const removed = body.removeStreamIds ?? []
+    const ids = new Set(updates.map((s) => s.id))
+    if (
+      [body.startNew, body.archiveSession, body.reopenSession].filter(Boolean).length > 1 ||
+      ids.size !== updates.length ||
+      removed.some((id) => ids.has(id))
+    ) {
+      throw new RsRequestError('Conflicting session changes', 400)
     }
-
-    if (body.archiveSession) {
-      if (!body.sessionId) {
-        return NextResponse.json({ error: 'sessionId required to save' }, { status: 400 })
-      }
-      const archiveId = body.sessionId
-      const archivePatch: Parameters<typeof updateSessionFields>[3] = {
-        completed_at: new Date().toISOString(),
-      }
-      if (body.streamText !== undefined) archivePatch.stream_text = body.streamText
-      if (body.status) archivePatch.status = body.status
-      if (body.goalRevenueUsd !== undefined) archivePatch.goal_revenue_usd = body.goalRevenueUsd
-      if (body.goalMonths !== undefined) archivePatch.goal_months = body.goalMonths
-      if (body.minutesSpent !== undefined) archivePatch.minutes_spent = body.minutesSpent
-
-      const archived =
-        Object.keys(archivePatch).length > 0
-          ? await updateSessionFields(supabase, user.id, archiveId, archivePatch)
-          : (await loadExercise(supabase, user.id, archiveId))?.session
-      if (!archived) {
-        return NextResponse.json({ error: 'Session not found' }, { status: 404 })
-      }
-      if (body.streams) {
-        await replaceStreams(supabase, user.id, archiveId, body.streams)
-      }
-
-      const session = await createSession(supabase, user.id)
-      const [history, lifeContext] = await Promise.all([
-        loadSessionList(supabase, user.id),
-        collectRevenueStreamerContext(supabase, user.id),
-      ])
-      scheduleRevenueStreamerRagSync(user.id)
-      return NextResponse.json({
-        session,
-        streams: [],
-        history,
-        lifeContext,
-        archivedSessionId: archiveId,
-      })
+    if (!body.sessionId && (body.archiveSession || body.reopenSession || removed.length)) {
+      throw new RsRequestError('sessionId required', 400)
     }
-
-    let sessionId = body.sessionId
-
-    if (body.startNew || !sessionId) {
-      const session = await createSession(supabase, user.id)
-      sessionId = session.id
-      if (!body.streams && body.streamText === undefined && !body.status) {
-        const [history, lifeContext] = await Promise.all([
-          loadSessionList(supabase, user.id),
-          collectRevenueStreamerContext(supabase, user.id),
-        ])
-        return NextResponse.json({
-          session,
-          streams: [],
-          history,
-          lifeContext,
-        })
-      }
+    const exercise =
+      body.startNew || !body.sessionId
+        ? { session: await createSession(supabase, user.id), streams: [] }
+        : await loadExercise(supabase, user.id, body.sessionId)
+    if (!exercise) throw new RsRequestError('Session not found', 404)
+    checkRevision(exercise.session, body.expectedRevision)
+    if (
+      body.status === 'complete' &&
+      exercise.session.status !== 'complete' &&
+      !exercise.session.plan_committed_at
+    ) {
+      throw new RsRequestError(
+        'Add the plan to the dashboard before marking the session complete.',
+        400
+      )
     }
-
-    if (!sessionId) {
-      return NextResponse.json({ error: 'sessionId required' }, { status: 400 })
+    const knownIds = new Set(exercise.streams.map((s) => s.id))
+    if (removed.some((id) => !knownIds.has(id))) throw new RsRequestError('Stream not found', 404)
+    // Older clients may send a full array. Omission is never permission to delete a row.
+    if (new Set([...knownIds, ...ids].filter((id) => !removed.includes(id))).size > 60) {
+      throw new RsRequestError('This session can hold up to 60 streams.', 400)
     }
-
-    const patch: Parameters<typeof updateSessionFields>[3] = {}
+    const patch: RsSessionFields = {}
+    if (body.reopenSession && exercise.session.completed_at !== null) patch.completed_at = null
     if (body.status) patch.status = body.status
     if (body.streamText !== undefined) patch.stream_text = body.streamText
     if (body.goalRevenueUsd !== undefined) patch.goal_revenue_usd = body.goalRevenueUsd
     if (body.goalMonths !== undefined) patch.goal_months = body.goalMonths
-
-    const session =
-      Object.keys(patch).length > 0
-        ? await updateSessionFields(supabase, user.id, sessionId, patch)
-        : (await loadExercise(supabase, user.id, sessionId))?.session
-
-    if (!session) {
-      return NextResponse.json({ error: 'Session not found' }, { status: 404 })
-    }
-
-    let streams = (await loadExercise(supabase, user.id, sessionId))?.streams ?? []
-    if (body.streams) {
-      streams = await replaceStreams(supabase, user.id, sessionId, body.streams)
-    }
-
-    let sessionOut = (await loadExercise(supabase, user.id, sessionId))?.session ?? session
-    if (body.streams && sessionOut?.recommended_stream_id) {
-      const recommendedStillPresent = streams.some(
-        (s) => s.id === sessionOut!.recommended_stream_id
+    if (body.minutesSpent !== undefined) patch.minutes_spent = body.minutesSpent
+    if (updates.length || removed.length) {
+      patch.context_snapshot = recordStreamOverrides(
+        exercise.session.context_snapshot,
+        exercise.streams,
+        updates,
+        removed
       )
-      if (!recommendedStillPresent) {
-        const roots = streams.filter((s) => !s.parent_stream_id)
-        const nextRecommended = [...roots].sort(
-          (a, b) =>
-            b.value_score * b.probability -
-            b.difficulty * 0.55 -
-            (a.value_score * a.probability - a.difficulty * 0.55)
-        )[0]
-        sessionOut = await updateSessionFields(supabase, user.id, sessionId, {
-          recommended_stream_id: nextRecommended?.id ?? null,
-        })
-      }
     }
-
+    if (
+      exercise.session.recommended_stream_id &&
+      removed.includes(exercise.session.recommended_stream_id)
+    ) {
+      const roots = [...exercise.streams.filter((s) => !ids.has(s.id)), ...updates].filter(
+        (s) => !s.parent_stream_id && !removed.includes(s.id)
+      )
+      const rank = (s: (typeof roots)[number]) =>
+        s.value_score * s.probability - s.difficulty * 0.55
+      patch.recommended_stream_id = roots.sort((a, b) => rank(b) - rank(a))[0]?.id ?? null
+    }
+    const changed =
+      Object.keys(patch).length || updates.length || removed.length || body.archiveSession
+    const mutation = reconcilePlanningState(exercise, patch, updates, removed)
+    const saved = changed
+      ? await saveExercise(
+          supabase,
+          exercise.session,
+          mutation.fields,
+          mutation.updates,
+          removed,
+          body.archiveSession
+        )
+      : exercise
+    if (!body.startNew && !body.archiveSession && !body.reopenSession && body.sessionId) {
+      return NextResponse.json(saved)
+    }
     const [history, lifeContext] = await Promise.all([
       loadSessionList(supabase, user.id),
       collectRevenueStreamerContext(supabase, user.id),
     ])
-
+    if (body.archiveSession) scheduleRevenueStreamerRagSync(user.id)
     return NextResponse.json({
-      session: sessionOut,
-      streams,
+      ...saved,
       history,
       lifeContext,
+      ...(body.archiveSession ? { archivedSessionId: exercise.session.id } : {}),
     })
   } catch (error) {
-    console.error('Revenue Streamer POST:', error)
-    const missing = isMissingRsTable(error)
-    return NextResponse.json(
-      { error: missing ? RS_MIGRATION_HINT : 'Failed to save session' },
-      { status: missing ? 409 : 500 }
-    )
+    return rsErrorResponse(error, 'Failed to save session')
   }
 }

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
+import { Document, HeadingLevel, Packer, Paragraph, Tab, TextRun } from 'docx'
 import type { ResumeDocument } from './types'
 
 function contactLine(doc: ResumeDocument): string {
@@ -31,7 +31,15 @@ function bodyParagraph(text: string): Paragraph {
 
 function bulletParagraph(text: string): Paragraph {
   return new Paragraph({
-    text,
+    children: text.split(/\r\n|\r|\n/u).map(
+      (line, index) =>
+        new TextRun({
+          children: line
+            .split('\t')
+            .flatMap((part, column) => (column === 0 ? [part] : [new Tab(), part])),
+          break: index > 0 ? 1 : undefined,
+        })
+    ),
     bullet: { level: 0 },
     spacing: { after: 60 },
   })

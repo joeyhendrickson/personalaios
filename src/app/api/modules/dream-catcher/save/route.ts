@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { saveDreamCatcherSession } from '@/lib/dream-catcher/save-session'
-import { createIamPresentStartersFromIntake } from '@/lib/dream-catcher/create-iam-present-starters'
 
 export async function POST(request: NextRequest) {
   try {
@@ -71,10 +70,6 @@ export async function POST(request: NextRequest) {
     const goalsCount = Array.isArray(assessment_data.goals_generated)
       ? assessment_data.goals_generated.length
       : 0
-
-    if (goalsCount > 0) {
-      await createIamPresentStartersFromIntake(supabase, user.id, assessment_data)
-    }
 
     await supabase.from('activity_logs').insert({
       user_id: user.id,

@@ -7,12 +7,11 @@ import { computeSoberStreak, countSoberDays } from '@/lib/sobriety/streak'
 import { buildAfterDrinkBiometrics } from '@/lib/sobriety/after-drink-biometrics'
 import { SOBRIETY_BADGES } from '@/lib/sobriety/badges'
 import { SOBRIETY_POINTS_PER_SOBER_DAY } from '@/lib/sobriety/types'
+import { sobrietyLocalDay } from '@/lib/sobriety/local-day'
+import { sobrietyDateSchema } from '@/lib/sobriety/place-review'
 
 const logSchema = z.object({
-  log_date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
+  log_date: sobrietyDateSchema.optional(),
   drank: z.boolean(),
   drink_count: z.number().int().min(0).max(50).optional(),
   estimated_spend: z.number().min(0).max(10000).nullable().optional(),
@@ -43,7 +42,7 @@ async function defaultProfile(supabase: Awaited<ReturnType<typeof createClient>>
   return created
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient()
     const {
@@ -105,7 +104,7 @@ export async function GET() {
     const energyRows = energyRes.error ? [] : energyRes.data || []
     const bioRows = bioRes.error ? [] : bioRes.data || []
 
-    const today = new Date().toISOString().slice(0, 10)
+    const today = sobrietyLocalDay(request.nextUrl.searchParams.get('timeZone'))
     const dailyLogs = logs || []
     const streak = computeSoberStreak(dailyLogs, today)
     const soberDays = countSoberDays(dailyLogs)

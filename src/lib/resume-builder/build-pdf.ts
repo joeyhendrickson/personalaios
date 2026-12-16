@@ -8,22 +8,41 @@ const PAGE_HEIGHT = 792
 const MARGIN = 54
 const LINE_HEIGHT = 13
 
+export class ResumePdfCharacterError extends Error {
+  constructor() {
+    super(
+      'PDF cannot render one or more characters in this resume. Download Word to keep the exact text, or edit the characters and try PDF again.'
+    )
+  }
+}
+
 function wrapText(
   text: string,
   maxWidth: number,
   font: { widthOfTextAtSize: (t: string, s: number) => number },
   size: number
 ): string[] {
-  const words = text.split(/\s+/)
+  const words = text.match(/[^ ]+| +/gu) ?? []
   const lines: string[] = []
   let current = ''
   for (const word of words) {
-    const test = current ? `${current} ${word}` : word
+    const test = current + word
     if (font.widthOfTextAtSize(test, size) <= maxWidth) {
       current = test
     } else {
       if (current) lines.push(current)
-      current = word
+      current = ''
+      if (font.widthOfTextAtSize(word, size) <= maxWidth) {
+        current = word
+        continue
+      }
+      for (const character of word) {
+        if (font.widthOfTextAtSize(current + character, size) > maxWidth) {
+          lines.push(current)
+          current = ''
+        }
+        current += character
+      }
     }
   }
   if (current) lines.push(current)
@@ -41,10 +60,7 @@ function contactLine(doc: ResumeDocument): string {
   return parts.join(' · ')
 }
 
-export async function buildResumePdf(
-  document: ResumeDocument,
-  targetRole?: string
-): Promise<Uint8Array> {
+async function renderResumePdf(document: ResumeDocument, targetRole?: string): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
   const fontRegular = await pdf.embedFont(StandardFonts.Helvetica)
   const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -61,17 +77,19 @@ export async function buildResumePdf(
 
   const drawLines = (lines: string[], size: number, bold = false) => {
     const font = bold ? fontBold : fontRegular
-    for (const line of lines) {
-      const wrapped = wrapText(line, contentWidth, font, size)
+    for (const line of lines.flatMap((text) => text.split(/\r\n|\r|\n/u))) {
+      const wrapped = wrapText(line.replaceAll('\t', '    '), contentWidth, font, size)
       for (const wl of wrapped) {
         ensureSpace(LINE_HEIGHT + 2)
-        page.drawText(wl, {
-          x: MARGIN,
-          y,
-          size,
-          font,
-          color: rgb(0.12, 0.12, 0.15),
-        })
+        if (wl) {
+          page.drawText(wl, {
+            x: MARGIN,
+            y,
+            size,
+            font,
+            color: rgb(0.12, 0.12, 0.15),
+          })
+        }
         y -= LINE_HEIGHT
       }
     }
@@ -197,4 +215,18 @@ export async function buildResumePdf(
   }
 
   return pdf.save()
+}
+
+export async function buildResumePdf(
+  document: ResumeDocument,
+  targetRole?: string
+): Promise<Uint8Array> {
+  try {
+    return await renderResumePdf(document, targetRole)
+  } catch (error) {
+    if (error instanceof Error && /WinAnsi cannot encode/u.test(error.message)) {
+      throw new ResumePdfCharacterError()
+    }
+    throw error
+  }
 }

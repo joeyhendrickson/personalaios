@@ -209,8 +209,8 @@ const translations = {
     'home.signIn': 'Sign In',
     'home.createAccount': 'Create Account',
     'home.goToDashboard': 'Go to Dashboard',
-    'home.tagline': 'Stack your life, powered by AI.',
-    'home.subtitle': 'Your goals, habits, and Stacks — stacked.',
+    'home.tagline': 'Your goals, habits, and focus: stacked.',
+    'home.subtitle': 'Stack your life, powered by AI.',
 
     // Trial
     'trial.expired': 'Trial Expired',
@@ -655,8 +655,8 @@ const translations = {
     'home.signIn': 'Iniciar Sesión',
     'home.createAccount': 'Crear Cuenta',
     'home.goToDashboard': 'Ir al Panel',
-    'home.tagline': 'Organiza tu vida, impulsado por IA.',
-    'home.subtitle': 'Tus objetivos, hábitos y Stacks — organizados.',
+    'home.tagline': 'Tus metas, hábitos y enfoque: apilados.',
+    'home.subtitle': 'Organiza tu vida, impulsado por IA.',
 
     // Trial
     'trial.expired': 'Prueba Expirada',

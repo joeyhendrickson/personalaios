@@ -41,7 +41,6 @@ export type ResumeDocument = {
 }
 
 export type ResumeStrategy = {
-  match_score: number
   ats_keywords: string[]
   keywords_woven: string[]
   interview_hooks: string[]
@@ -62,6 +61,12 @@ export type ResumeBuilderSource = {
   updated_at: string
 }
 
+export type ResumeSourceExcerpt = {
+  source_id: string
+  source_title: string
+  excerpt: string
+}
+
 export type ResumeBuilderGeneration = {
   id: string
   user_id: string
@@ -70,6 +75,7 @@ export type ResumeBuilderGeneration = {
   job_description: string
   resume_document: ResumeDocument
   strategy: ResumeStrategy
+  experience_evidence: (ResumeSourceExcerpt | null)[][]
   source_ids: string[]
   created_at: string
   updated_at: string
@@ -79,7 +85,6 @@ export type ResumeBuilderGenerationListItem = {
   id: string
   target_role: string
   company_name: string
-  match_score: number | null
   created_at: string
   headline: string
 }

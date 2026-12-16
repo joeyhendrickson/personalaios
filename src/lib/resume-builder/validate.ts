@@ -46,7 +46,6 @@ export const resumeDocumentSchema = z.object({
 })
 
 export const resumeStrategySchema = z.object({
-  match_score: z.number().min(0).max(100),
   ats_keywords: z.array(z.string()),
   keywords_woven: z.array(z.string()),
   interview_hooks: z.array(z.string()),
@@ -60,9 +59,25 @@ export const generateResumeSchema = z.object({
   company_name: z.string().trim().max(200).optional().default(''),
   job_description: z.string().trim().min(80).max(MAX_JOB_DESCRIPTION_CHARS),
   source_ids: z.array(z.string().uuid()).max(10).optional(),
+  forceRefresh: z.boolean().optional().default(false),
 })
 
 export const updateGenerationSchema = z.object({
   generation_id: z.string().uuid(),
-  resume_document: resumeDocumentSchema,
+  resume_document: reviewedResumeDocumentSchema(),
+  updated_at: z.iso.datetime({ offset: true }).optional(),
 })
+
+// Keep reviewed text intact. Reject invalid XML characters instead of silently stripping them.
+function reviewedResumeDocumentSchema() {
+  const validCharacters = /^[\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]*$/u
+  const checkText = (value: unknown): boolean => {
+    if (typeof value === 'string') return validCharacters.test(value)
+    if (Array.isArray(value)) return value.every(checkText)
+    if (value && typeof value === 'object') return Object.values(value).every(checkText)
+    return true
+  }
+  return resumeDocumentSchema.refine(checkText, 'Resume contains invalid document characters')
+}
+
+export const reviewedResumeSchema = reviewedResumeDocumentSchema()

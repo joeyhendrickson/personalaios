@@ -3,13 +3,25 @@ import 'server-only'
 import { generateText } from 'ai'
 import { z } from 'zod'
 import { defaultOpenaiModel } from '@/lib/ai/default-openai-model'
+import { logAfterVercelSdkCall } from '@/lib/ai/usage-logger'
 import { env } from '@/lib/env'
+import { RESUME_BUILDER_MODULE_ID } from './constants'
+import { evidenceSourceExcerpt, verifyEvidenceProposals, type EvidenceAnchor } from './evidence'
+import { sanitizeJsonForStorage } from './sanitize-text'
 import type { ResumeBuilderSource, ResumeDocument, ResumeStrategy } from './types'
 import { resumeDocumentSchema, resumeStrategySchema } from './validate'
 
 const responseSchema = z.object({
   resume_document: resumeDocumentSchema,
   strategy: resumeStrategySchema,
+  experience_evidence: z.array(z.unknown()).max(60).optional().catch(undefined),
+})
+
+const proposalSchema = z.object({
+  role_index: z.number().int().min(0),
+  bullet_index: z.number().int().min(0),
+  source_number: z.number().int().min(1),
+  quote: z.string().min(12).max(500),
 })
 
 function parseJsonObject(text: string): unknown {
@@ -29,12 +41,13 @@ function buildSourceCorpus(sources: ResumeBuilderSource[]): string {
   return sources
     .map(
       (source, index) =>
-        `--- Resume source ${index + 1}: ${source.title || source.file_name} ---\n${truncate(source.content_text, 12_000)}`
+        `--- Resume source ${index + 1}: ${(source.title || source.file_name).slice(0, 160)} ---\n${evidenceSourceExcerpt(source.content_text, sources.length)}`
     )
     .join('\n\n')
 }
 
 export type GenerateTailoredResumeInput = {
+  userId: string
   target_role: string
   company_name: string
   job_description: string
@@ -44,44 +57,14 @@ export type GenerateTailoredResumeInput = {
 export type GenerateTailoredResumeResult = {
   resume_document: ResumeDocument
   strategy: ResumeStrategy
-  used_fallback: boolean
-}
-
-function emptyDocument(name = ''): ResumeDocument {
-  return {
-    contact: { name },
-    headline: '',
-    summary: '',
-    key_highlights: [],
-    skills: [],
-    experience: [],
-    education: [],
-  }
-}
-
-function fallbackStrategy(): ResumeStrategy {
-  return {
-    match_score: 0,
-    ats_keywords: [],
-    keywords_woven: [],
-    interview_hooks: [],
-    recruiter_notes: [
-      'AI generation was unavailable. Review your sources and job description, then try again.',
-    ],
-    gaps_to_address: [],
-    application_tips: [],
-  }
+  evidenceAnchors: EvidenceAnchor[]
 }
 
 export async function generateTailoredResume(
   input: GenerateTailoredResumeInput
-): Promise<GenerateTailoredResumeResult> {
+): Promise<GenerateTailoredResumeResult | null> {
   if (!env.OPENAI_API_KEY?.trim()) {
-    return {
-      resume_document: emptyDocument(),
-      strategy: fallbackStrategy(),
-      used_fallback: true,
-    }
+    return null
   }
 
   const corpus = buildSourceCorpus(input.sources)
@@ -93,15 +76,15 @@ TASK: Produce ONE tailored resume JSON that maximizes interview probability for 
 TARGET ROLE: ${input.target_role}
 COMPANY: ${input.company_name || 'Not specified'}
 
-JOB DESCRIPTION:
-${truncate(input.job_description, 14_000)}
+JOB DESCRIPTION (requirements, not evidence about the candidate):
+${truncate(input.job_description, 10_000)}
 
 USER RESUME SOURCES (may overlap — reconcile duplicates, keep the strongest facts):
 ${corpus || '(No sources — return empty sections and explain in strategy.gaps_to_address)'}
 
 HIRING PLAYBOOK (apply silently in your writing choices):
 - Lead with relevance: headline + summary must mirror the job's language in the first 6 seconds a recruiter scans.
-- ATS: weave exact role keywords and tools from the job description naturally (no keyword stuffing blocks).
+- ATS: weave role keywords naturally only when the resume sources support the underlying qualification.
 - Bullets: achievement-first, start with strong verbs, include scope + action + outcome; quantify when the sources support it.
 - Prioritize the last 10 years unless older experience is clearly decisive for this job.
 - Surface leadership, ownership, and business impact when the job description signals those priorities.
@@ -113,7 +96,7 @@ OUTPUT RULES:
 - Return ONLY valid JSON (no markdown fences).
 - resume_document.contact.name must come from sources when present.
 - resume_document.key_highlights: 3–5 short lines recruiters will remember.
-- strategy.match_score: 0–100 realistic fit estimate for this job based on sources vs description.
+- For each experience bullet, add one experience_evidence entry with zero-based role_index and bullet_index, the one-based resume source_number, and a short verbatim quote (prefer under 220 characters) supporting the action, scope and outcome. Copy exact wording, including metrics; do not use ellipses or stitch fragments. Use the same employer/role, and omit the entry if the source cannot support the claim. Do not copy the job description into evidence.
 - strategy.ats_keywords: top terms from the job description.
 - strategy.keywords_woven: which of those you actually placed in the resume.
 - strategy.interview_hooks: 3–5 stories recruiters will likely probe based on this resume.
@@ -135,8 +118,8 @@ JSON SHAPE:
     "certifications": [],
     "extra_sections": [{ "title": "", "bullets": [] }]
   },
+  "experience_evidence": [{ "role_index": 0, "bullet_index": 0, "source_number": 1, "quote": "" }],
   "strategy": {
-    "match_score": 0,
     "ats_keywords": [],
     "keywords_woven": [],
     "interview_hooks": [],
@@ -147,9 +130,15 @@ JSON SHAPE:
 }
 `
 
+  const model = defaultOpenaiModel()
+  const startMs = Date.now()
+  let result: unknown
+  let status = 'failed'
   try {
-    const result = await generateText({
-      model: defaultOpenaiModel(),
+    const completion = await generateText({
+      model,
+      maxOutputTokens: 5500,
+      maxRetries: 0,
       messages: [
         {
           role: 'system',
@@ -159,24 +148,34 @@ JSON SHAPE:
         { role: 'user', content: prompt },
       ],
     })
-
-    const parsed = responseSchema.parse(parseJsonObject(result.text))
+    result = completion
+    const parsed = responseSchema.parse(parseJsonObject(completion.text))
+    const document = sanitizeJsonForStorage(parsed.resume_document)
+    const proposals = (parsed.experience_evidence ?? []).flatMap((proposal) => {
+      const validated = proposalSchema.safeParse(proposal)
+      return validated.success ? [validated.data] : []
+    })
+    const evidenceAnchors = verifyEvidenceProposals(document, input.sources, proposals)
+    status = 'completed'
     return {
-      resume_document: parsed.resume_document,
+      resume_document: document,
       strategy: parsed.strategy,
-      used_fallback: false,
+      evidenceAnchors,
     }
-  } catch (error) {
-    console.error('[resume-builder/generate]', error)
-    return {
-      resume_document: emptyDocument(),
-      strategy: {
-        ...fallbackStrategy(),
-        recruiter_notes: [
-          'Generation failed to parse. Try again with clearer resume sources or a shorter job description.',
-        ],
-      },
-      used_fallback: true,
-    }
+  } catch {
+    return null
+  } finally {
+    await logAfterVercelSdkCall({
+      startMs,
+      userId: input.userId,
+      module: RESUME_BUILDER_MODULE_ID,
+      action: 'generate',
+      route: '/api/modules/resume-builder/generate',
+      model: model.modelId,
+      description: 'Tailor a resume with source evidence',
+      result,
+      status,
+      error: status === 'failed' ? 'Resume model request or response validation failed' : null,
+    })
   }
 }

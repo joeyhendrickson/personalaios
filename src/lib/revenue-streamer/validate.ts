@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import { RS_SCENARIOS } from './types'
 
 const score = z.number().int().min(1).max(10)
+const revision = z.number().int().nonnegative().optional()
 
 export const streamInputSchema = z.object({
   id: z.string().uuid(),
@@ -24,6 +26,7 @@ export const streamInputSchema = z.object({
 
 export const saveSessionSchema = z.object({
   sessionId: z.string().uuid().optional(),
+  expectedRevision: revision,
   startNew: z.boolean().optional(),
   /** Persist current session (sets completed_at) and open a new draft session. */
   archiveSession: z.boolean().optional(),
@@ -35,10 +38,12 @@ export const saveSessionSchema = z.object({
   goalRevenueUsd: z.number().min(0).max(1_000_000_000).nullable().optional(),
   goalMonths: z.number().int().min(1).max(120).nullable().optional(),
   streams: z.array(streamInputSchema).max(60).optional(),
+  removeStreamIds: z.array(z.string().uuid()).max(60).optional(),
 })
 
 export const analyzeSchema = z.object({
   sessionId: z.string().uuid(),
+  expectedRevision: revision,
   streamText: z.string().trim().min(40).max(50000),
   /** When true, skip session cache and call the model again. */
   forceRefresh: z.boolean().optional(),
@@ -47,24 +52,29 @@ export const analyzeSchema = z.object({
 export const streamPlanSchema = z.object({
   sessionId: z.string().uuid(),
   streamId: z.string().uuid(),
+  expectedRevision: revision,
   forceRefresh: z.boolean().optional(),
 })
 
 export const roadmapSchema = z.object({
   sessionId: z.string().uuid(),
+  expectedRevision: revision,
   goalRevenueUsd: z.number().min(0).max(1_000_000_000).nullable().optional(),
   goalMonths: z.number().int().min(1).max(120).nullable().optional(),
-  streamIds: z.array(z.string().uuid()).min(1).max(40),
-  forceRefresh: z.boolean().optional(),
+  streamIds: z.array(z.string().uuid()).min(1).max(60),
+  scenario: z.enum(RS_SCENARIOS).default('best-fit'),
+  parallelSetups: z.union([z.literal(1), z.literal(2)]).default(1),
 })
 
 export const detailedPlanSchema = z.object({
   sessionId: z.string().uuid(),
-  streamIds: z.array(z.string().uuid()).max(40).optional(),
+  expectedRevision: revision,
+  streamIds: z.array(z.string().uuid()).min(1).max(60).optional(),
   forceRefresh: z.boolean().optional(),
 })
 
 export const commitSchema = z.object({
   sessionId: z.string().uuid(),
+  expectedRevision: revision,
   createRevenueGoal: z.boolean().optional(),
 })

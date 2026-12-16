@@ -1,4 +1,4 @@
-import { ALL_DAYS, type DayKey } from '@/lib/calendar/preferences'
+import { ALL_DAYS, type DayKey } from './preferences'
 
 /** Sunday=0 … Saturday=6, matching Date#getDay(). */
 export const WEEKDAY_INDEX: Record<DayKey, number> = {

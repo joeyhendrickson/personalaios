@@ -39,6 +39,7 @@ export async function buildRevenuePlanPdf(input: {
   const pdf = await PDFDocument.create()
   const fontRegular = await pdf.embedFont(StandardFonts.Helvetica)
   const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+  const encodable = new Set(fontRegular.getCharacterSet())
   const contentWidth = PAGE_WIDTH - MARGIN * 2
 
   let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
@@ -53,7 +54,15 @@ export async function buildRevenuePlanPdf(input: {
   const drawLines = (lines: string[], size: number, bold = false) => {
     const font = bold ? fontBold : fontRegular
     for (const line of lines) {
-      for (const wl of wrapText(line, contentWidth, font, size)) {
+      // Built-in Helvetica is WinAnsi. Keep supported text and avoid failing the whole export
+      // when a stream title or model result includes an emoji or another unsupported glyph.
+      const safe = Array.from(line, (char) => {
+        if (/\s/.test(char)) return ' '
+        if (encodable.has(char.codePointAt(0)!)) return char
+        const base = char.normalize('NFKD').replace(/\p{M}/gu, '')
+        return base && Array.from(base).every((c) => encodable.has(c.codePointAt(0)!)) ? base : '?'
+      }).join('')
+      for (const wl of wrapText(safe, contentWidth, font, size)) {
         ensureSpace(LINE_HEIGHT + 2)
         page.drawText(wl, {
           x: MARGIN,

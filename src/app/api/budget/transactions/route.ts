@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
     const endDate = searchParams.get('end_date')
     const accountId = searchParams.get('account_id')
     const category = searchParams.get('category')
+    const forCashFlow = searchParams.get('cash_flow') === '1'
     const limit = parseInt(searchParams.get('limit') || '100')
     const offset = parseInt(searchParams.get('offset') || '0')
 
@@ -54,7 +55,7 @@ export async function GET(request: NextRequest) {
     // Get bank account IDs for these connections
     const { data: bankAccounts, error: accountsError } = await supabase
       .from('bank_accounts')
-      .select('id, name, official_name, type, subtype, mask, bank_connection_id')
+      .select('id, name, official_name, type, subtype, mask, bank_connection_id, iso_currency_code')
       .in('bank_connection_id', connectionIds)
 
     if (accountsError) {
@@ -187,6 +188,9 @@ export async function GET(request: NextRequest) {
         .in('transaction_id', transactionIds)
       if (!exclusionsError) {
         excludedIds = new Set((exclusions || []).map((e) => e.transaction_id))
+      } else if (forCashFlow) {
+        console.error('Error fetching cash-flow transaction exclusions:', exclusionsError)
+        return NextResponse.json({ error: 'Failed to fetch ledger exclusions' }, { status: 500 })
       } else if (
         exclusionsError.code === '42P01' ||
         exclusionsError.message?.includes('transaction_exclusions')
@@ -213,6 +217,10 @@ export async function GET(request: NextRequest) {
         .select('transaction_id, type_override, amount_override')
         .eq('user_id', user.id)
         .in('transaction_id', visibleIds)
+      if (forCashFlow && overridesRes.error) {
+        console.error('Error fetching cash-flow transaction overrides:', overridesRes.error)
+        return NextResponse.json({ error: 'Failed to fetch ledger overrides' }, { status: 500 })
+      }
       overridesMap = (overridesRes.data || []).reduce(
         (acc, row) => {
           acc[row.transaction_id] = {
@@ -249,6 +257,7 @@ export async function GET(request: NextRequest) {
       const ledgerAmount = ledgerDisplayAmount(sourceAmount, amountOverride)
       return {
         ...transaction,
+        ...(forCashFlow ? { account_currency_code: account?.iso_currency_code ?? null } : {}),
         source_amount: sourceAmount,
         amount: ledgerAmount,
         ledger_amount: ledgerAmount,

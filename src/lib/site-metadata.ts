@@ -9,8 +9,8 @@ export function getSiteUrl(): string {
 
 export const siteMetadata = {
   name: 'Life Stacks',
-  title: 'Life Stacks — Stack your life, powered by AI',
+  title: 'Life Stacks — Your goals, habits, and focus: stacked.',
   description:
-    'Your goals, habits, and Stacks — stacked. AI-powered productivity, coaching, and personal growth.',
-  tagline: 'Stack your life, powered by AI.',
+    'Your goals, habits, and focus: stacked. AI-powered productivity, coaching, and personal growth.',
+  tagline: 'Your goals, habits, and focus: stacked.',
 } as const

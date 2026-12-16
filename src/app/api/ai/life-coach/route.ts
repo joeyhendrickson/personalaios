@@ -13,6 +13,11 @@ import {
   isTaskCompleted,
   partitionUserDataForCoach,
 } from '@/lib/life-coach/partition-user-data'
+import {
+  formatCoachFollowUpContext,
+  LIFE_COACH_FOLLOW_UP_TABLE,
+  parseFollowUpAction,
+} from '@/lib/life-coach/follow-up-action'
 import { LIFESTACKS_NORTH_STAR } from '@/lib/product/north-star'
 
 export async function POST(request: NextRequest) {
@@ -49,7 +54,14 @@ export async function POST(request: NextRequest) {
     console.log(`User message: ${message}`)
 
     // Fetch comprehensive user data
-    const userData = await fetchComprehensiveUserData(supabase, user.id)
+    const [userData, followUp] = await Promise.all([
+      fetchComprehensiveUserData(supabase, user.id),
+      supabase
+        .from(LIFE_COACH_FOLLOW_UP_TABLE)
+        .select('action')
+        .eq('user_id', user.id)
+        .maybeSingle(),
+    ])
     const coachContext = partitionUserDataForCoach(userData)
     console.log('Comprehensive user data fetched:', {
       goals: userData.goals.length,
@@ -74,7 +86,8 @@ export async function POST(request: NextRequest) {
       message,
       coachContext,
       personalityAnalysis,
-      conversation_history
+      conversation_history,
+      parseFollowUpAction(followUp.data?.action)
     )
 
     // Store the conversation in activity logs
@@ -299,6 +312,7 @@ async function generateLifeCoachResponse(
   userData: any,
   personalityAnalysis: any,
   conversationHistory: any[],
+  followUpAction: string | null,
   assessmentData: any = {}
 ) {
   // Create comprehensive prompt for AI
@@ -346,6 +360,8 @@ PERSONALITY ANALYSIS:
 ${JSON.stringify(personalityAnalysis, null, 2)}
 
 ${formatCoachWorkContext(userData)}
+
+${formatCoachFollowUpContext(followUpAction)}
 
 CURRENT HABITS:
 ${userData.habits

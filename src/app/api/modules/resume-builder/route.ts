@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
     let generation = null
     if (generationId && UUID_RE.test(generationId)) {
-      generation = await loadGeneration(supabase, user.id, generationId)
+      generation = await loadGeneration(supabase, user.id, generationId, sources)
     }
 
     return NextResponse.json({
@@ -61,13 +61,34 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const body = updateGenerationSchema.parse(await request.json())
+    const parsed = updateGenerationSchema.safeParse(await request.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid resume edits.' }, { status: 400 })
+    }
+    const body = parsed.data
+    const [existing, sources] = await Promise.all([
+      loadGeneration(supabase, user.id, body.generation_id),
+      listSources(supabase, user.id),
+    ])
+    if (!existing) return NextResponse.json({ error: 'Resume not found' }, { status: 404 })
+
     const generation = await updateGenerationDocument(
       supabase,
       user.id,
       body.generation_id,
-      body.resume_document
+      body.resume_document,
+      body.updated_at ?? existing.updated_at,
+      sources
     )
+    if (!generation) {
+      return NextResponse.json(
+        {
+          error:
+            'This resume was updated elsewhere. You can download your draft. To continue editing the latest version, discard your unsaved edits and reopen this resume.',
+        },
+        { status: 409 }
+      )
+    }
     return NextResponse.json({ generation })
   } catch (error) {
     console.error('[resume-builder PATCH]', error)
